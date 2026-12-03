@@ -1,4 +1,4 @@
-"""Cloud storage client for S3/R2 shard management."""
+"""Cloud storage client and artifact integrity package."""
 
 from __future__ import annotations
 
@@ -15,6 +15,14 @@ from tqdm import tqdm
 
 from p2p_ml_swarm.config import SwarmConfig
 from p2p_ml_swarm.exceptions import ShardDownloadError, ShardUploadError, StorageError
+from p2p_ml_swarm.storage.integrity import (
+    ArtifactManifest,
+    FileDigest,
+    IntegrityError,
+    compute_sha256,
+    create_directory_manifest,
+    verify_file_integrity,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -159,3 +167,14 @@ class _UploadProgress:
 
     def __call__(self, bytes_transferred: int) -> None:
         self._bar.update(bytes_transferred)
+
+
+__all__ = [
+    "StorageClient",
+    "ArtifactManifest",
+    "FileDigest",
+    "IntegrityError",
+    "compute_sha256",
+    "create_directory_manifest",
+    "verify_file_integrity",
+]

@@ -234,7 +234,7 @@ Contributions, bug reports, and multi-machine benchmarks are welcome!
 Copyright © 2026 [satyamsrj][profile-link]. <br />
 This project is [Apache-2.0](./LICENSE) licensed.
 
-<!-- LINK GROUP -->
+<!-- LINK GROUP --> 
 
 [back-to-top]: https://img.shields.io/badge/-BACK_TO_TOP-222628?style=flat-square
 [profile-link]: https://github.com/satyamsrj

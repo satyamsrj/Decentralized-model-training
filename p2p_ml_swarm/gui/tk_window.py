@@ -135,17 +135,17 @@ class ClusterApp(tk.Tk):
 
         # Tab 1: USB & Network Devices
         self._tab_devices = ttk.Frame(self._notebook)
-        self._notebook.add(self._tab_devices, text="1. USB & Network Devices")
+        self._notebook.add(self._tab_devices, text="1. Devices")
         self._build_devices_tab(self._tab_devices)
 
         # Tab 2: Connected Workers & Pairing
         self._tab_workers = ttk.Frame(self._notebook)
-        self._notebook.add(self._tab_workers, text="2. Worker Pairing & Membership")
+        self._notebook.add(self._tab_workers, text="2. Workers")
         self._build_workers_tab(self._tab_workers)
 
         # Tab 3: Model Config & Training Runner
         self._tab_train = ttk.Frame(self._notebook)
-        self._notebook.add(self._tab_train, text="3. Model Training & Dashboard")
+        self._notebook.add(self._tab_train, text="3. Training")
         self._build_training_tab(self._tab_train)
 
     def _build_devices_tab(self, parent: ttk.Frame) -> None:
@@ -154,7 +154,7 @@ class ClusterApp(tk.Tk):
 
         info_lbl = tk.Label(
             container,
-            text="Detected Network Adapters & USB Links (Refreshed automatically):",
+            text="Network Links",
             font=("Segoe UI", 11, "bold"),
             bg="#1e1e2e",
             fg="#cdd6f4",
@@ -164,11 +164,11 @@ class ClusterApp(tk.Tk):
         # Device tree
         columns = ("name", "ip", "netmask", "status", "type")
         self._dev_tree = ttk.Treeview(container, columns=columns, show="headings", height=8)
-        self._dev_tree.heading("name", text="Adapter Name")
+        self._dev_tree.heading("name", text="Adapter")
         self._dev_tree.heading("ip", text="IP Address")
         self._dev_tree.heading("netmask", text="Subnet Mask")
-        self._dev_tree.heading("status", text="Link Status")
-        self._dev_tree.heading("type", text="Interface Type")
+        self._dev_tree.heading("status", text="Status")
+        self._dev_tree.heading("type", text="Type")
 
         self._dev_tree.column("name", width=220)
         self._dev_tree.column("ip", width=140)
@@ -243,7 +243,7 @@ class ClusterApp(tk.Tk):
         tk.Label(top_bar, text="Connected Cluster Workers:", font=("Segoe UI", 11, "bold"), bg="#1e1e2e", fg="#cdd6f4").pack(side="left")
 
         # Pairing token generator
-        btn_pair = ttk.Button(top_bar, text="🔑  Generate New Pairing Code", style="Action.TButton", command=self._generate_code)
+        btn_pair = ttk.Button(top_bar, text="🔑  New Pairing Code", style="Action.TButton", command=self._generate_code)
         btn_pair.pack(side="right")
 
         self._pair_code_lbl = tk.Label(top_bar, text="Pairing Code: None", font=("Consolas", 11, "bold"), bg="#1e1e2e", fg="#fab387")
@@ -300,7 +300,7 @@ class ClusterApp(tk.Tk):
         self._batch_spin.set(32)
         self._batch_spin.grid(row=0, column=5, sticky="w", padx=5, pady=5)
 
-        self._btn_start = ttk.Button(controls, text="▶  Start Distributed Training", style="Accent.TButton", command=self._start_training)
+        self._btn_start = ttk.Button(controls, text="▶  Start Training", style="Accent.TButton", command=self._start_training)
         self._btn_start.grid(row=0, column=6, sticky="e", padx=15, pady=5)
 
         # Progress bar
@@ -478,7 +478,7 @@ class ClusterApp(tk.Tk):
             self._run_manager.stop_run(reason="Training completed successfully")
             self._log("SUCCESS: Training run completed and state persisted.")
 
-            messagebox.showinfo("Training Completed", f"Training run finished successfully!\n\nModel: {model_name}\nEpochs: {epochs}\nCheckpoint: {meta.checkpoint_path}")
+            messagebox.showinfo("Training Completed", f"Model: {model_name}\nEpochs: {epochs}\nCheckpoint: {meta.checkpoint_path}")
 
         except Exception as e:
             self._log(f"ERROR: Training failed with exception: {e}")

@@ -476,7 +476,7 @@ synthetic data, so this checks distributed training and speed, not real accuracy
    pip install "torch>=2.6.0" numpy psutil pyyaml tqdm boto3 safetensors
    python -m p2p_ml_swarm.cluster_worker --coordinator 192.168.10.1
    ```
-6. **On A**, check that B is listed as a worker, then click **Launch Distributed Training**.
+6. **On A**, check that B is listed as a worker, then open **Train** and click **Start Training**.
    The log says `Training active: 2 node(s)`, and B prints `Joined run ...`.
 
 **Over Wi-Fi:** join both laptops to the same trusted network, skip steps 1 and 2, and use

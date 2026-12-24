@@ -47,6 +47,66 @@ def find_subnet_peer(iface_ip: str) -> Optional[Dict[str, str]]:
     return None
 
 
+def _windows_adapter_descriptions() -> Dict[str, str]:
+    """Map each Windows connection name ("Ethernet 3") to its hardware description.
+
+    The name alone cannot tell a USB4 or USB network link from an Ethernet port.
+    """
+    if platform.system() != "Windows":
+        return {}
+    import winreg
+
+    adapters = (
+        r"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}"
+    )
+    descriptions: Dict[str, str] = {}
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, adapters) as root:
+        for index in range(winreg.QueryInfoKey(root)[0]):
+            try:
+                with winreg.OpenKey(root, winreg.EnumKey(root, index) + r"\Connection") as key:
+                    name = winreg.QueryValueEx(key, "Name")[0]
+                    device = winreg.QueryValueEx(key, "PnPInstanceID")[0]
+                with winreg.OpenKey(
+                    winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Enum\{device}"
+                ) as key:
+                    # Stored as "@file.inf,%id%;Readable name"
+                    descriptions[name] = winreg.QueryValueEx(key, "DeviceDesc")[0].split(";")[-1]
+            except OSError:
+                continue  # Removed or virtual adapter without a device entry
+    return descriptions
+
+
+def classify_link(name: str, description: str = "", ipv4: Optional[str] = None) -> str:
+    """Return the link type for a network adapter."""
+    text = f"{name} {description}".lower()
+    if "thunderbolt" in text or "usb4" in text:
+        return "Thunderbolt / USB4 Link"
+    # 192.168.42.x is the standard Android USB tethering subnet
+    if (ipv4 or "").startswith("192.168.42.") or any(
+        k in name.lower() for k in ("usb", "rndis", "remote ndis", "ncm", "ecm")
+    ):
+        return "USB Mobile Tether (RNDIS)"
+    if any(k in text for k in ("remote ndis", "rndis", "usbncm", "usb ncm", "usb ecm")):
+        return "USB Network Link"  # e.g. Raspberry Pi or Jetson in USB device mode
+    if any(k in text for k in ("wi-fi", "wireless", "wlan")):
+        return "Wi-Fi LAN Link"
+    if "vethernet" in text or "virtual" in text:
+        return "Virtual Network Link"
+    if "ethernet" in name.lower() or "local area connection" in name.lower():
+        return "Ethernet Cable Link"
+    return "Virtual Network Link"
+
+
+LINK_DESCRIPTIONS = {
+    "Thunderbolt / USB4 Link": "Direct Thunderbolt or USB4 cable to another computer",
+    "USB Mobile Tether (RNDIS)": "Direct USB cable network link to mobile phone / worker",
+    "USB Network Link": "Direct USB cable network link to a board such as a Raspberry Pi or Jetson",
+    "Wi-Fi LAN Link": "Wireless local cluster network link",
+    "Ethernet Cable Link": "Wired high-speed network link",
+    "Virtual Network Link": "Private overlay / VPN adapter",
+}
+
+
 @dataclass
 class ClusterTrainingLink:
     """Represents a validated communication link or adapter for distributed training."""
@@ -88,6 +148,7 @@ def detect_connected_ports() -> List[Dict[str, Any]]:
     try:
         net_stats = psutil.net_if_stats()
         net_addrs = psutil.net_if_addrs()
+        adapter_descriptions = _windows_adapter_descriptions()
 
         for iface_name, addrs in net_addrs.items():
             name_lower = iface_name.lower()
@@ -102,23 +163,10 @@ def detect_connected_ports() -> List[Dict[str, Any]]:
                     ipv4 = a.address
                     break
 
-            # Classify link type (192.168.42.x is standard Android USB Tethering RNDIS subnet)
-            is_usb = any(k in name_lower for k in ("usb", "rndis", "remote ndis", "ncm", "ecm")) or (bool(ipv4 and ipv4.startswith("192.168.42.")))
-            is_wifi = "wi-fi" in name_lower or "wireless" in name_lower or "wlan" in name_lower
-            is_eth = "ethernet" in name_lower or "local area connection" in name_lower
-
-            if is_usb:
-                link_type = "USB Mobile Tether (RNDIS)"
-                desc = "Direct USB cable network link to mobile phone / worker"
-            elif is_wifi:
-                link_type = "Wi-Fi LAN Link"
-                desc = "Wireless local cluster network link"
-            elif is_eth:
-                link_type = "Ethernet Cable Link"
-                desc = "Wired high-speed network link"
-            else:
-                link_type = "Virtual Network Link"
-                desc = "Private overlay / VPN adapter"
+            link_type = classify_link(iface_name, adapter_descriptions.get(iface_name, ""), ipv4)
+            desc = LINK_DESCRIPTIONS[link_type]
+            is_usb = "USB" in link_type
+            is_wifi = "Wi-Fi" in link_type
 
             # Check if training-ready (must be link UP and have assigned IPv4)
             is_ready = bool(is_up and ipv4 and not ipv4.startswith("169.254"))

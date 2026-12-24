@@ -70,7 +70,7 @@ def format_run_results(run_manager: RunManager) -> str:
     """Describe the current run as HTML using only values it actually recorded."""
     run = run_manager.current_run
     if run is None or run_manager.steps_recorded == 0 or run_manager.latest_loss is None:
-        return "<b>No training results.</b><br>No training steps have been recorded."
+        return "<b>No training results.</b>"
     return (
         f"<b>Run:</b> {run.run_id} ({run.model_template})<br>"
         f"<b>Status:</b> {run_manager.current_state.value}<br>"
@@ -172,12 +172,12 @@ if PYSIDE_AVAILABLE:
             layout.addWidget(welcome_lbl)
             layout.addSpacing(20)
 
-            btn_create = QPushButton("➕  Create New Training Run")
+            btn_create = QPushButton("➕  New Training Run")
             btn_create.setMinimumHeight(50)
             btn_create.setStyleSheet("background-color: #89b4fa; color: #11111b; font-size: 14px; font-weight: bold;")
             btn_create.clicked.connect(lambda: self._stack.setCurrentIndex(1))
 
-            btn_join = QPushButton("🔗  Join Existing Run (Worker Mode)")
+            btn_join = QPushButton("🔗  Join as Worker")
             btn_join.setMinimumHeight(45)
 
             btn_resume = QPushButton("📂  Resume from Checkpoint")
@@ -272,7 +272,7 @@ if PYSIDE_AVAILABLE:
             pairing_bar = QHBoxLayout()
             self._pairing_token_lbl = QLabel("Pairing Code: ----")
             self._pairing_token_lbl.setStyleSheet("font-weight: bold; font-size: 14px;")
-            btn_gen_pair = QPushButton("Generate Pairing Code")
+            btn_gen_pair = QPushButton("New Pairing Code")
             btn_gen_pair.clicked.connect(self._on_generate_pairing_code)
             pairing_bar.addWidget(self._pairing_token_lbl)
             pairing_bar.addWidget(btn_gen_pair)
@@ -291,7 +291,7 @@ if PYSIDE_AVAILABLE:
             nav_layout = QHBoxLayout()
             btn_back = QPushButton("Back")
             btn_back.clicked.connect(lambda: self._stack.setCurrentIndex(1))
-            btn_next = QPushButton("Continue to Model Selection ➔")
+            btn_next = QPushButton("Continue ➔")
             btn_next.setStyleSheet("background-color: #89b4fa; color: #11111b; font-weight: bold;")
             btn_next.clicked.connect(lambda: self._stack.setCurrentIndex(3))
             nav_layout.addWidget(btn_back)
@@ -338,7 +338,7 @@ if PYSIDE_AVAILABLE:
             self._spin_epochs = QSpinBox()
             self._spin_epochs.setRange(1, 100)
             self._spin_epochs.setValue(5)
-            form_layout.addRow("Total Epochs:", self._spin_epochs)
+            form_layout.addRow("Epochs:", self._spin_epochs)
 
             self._spin_batch_size = QSpinBox()
             self._spin_batch_size.setRange(16, 1024)
@@ -417,7 +417,7 @@ if PYSIDE_AVAILABLE:
             nav_layout = QHBoxLayout()
             btn_back = QPushButton("Back")
             btn_back.clicked.connect(lambda: self._stack.setCurrentIndex(3))
-            self._btn_start_training = QPushButton("🚀  Start Distributed Training")
+            self._btn_start_training = QPushButton("🚀  Start Training")
             self._btn_start_training.setStyleSheet("background-color: #a6e3a1; color: #11111b; font-weight: bold;")
             self._btn_start_training.clicked.connect(self._start_training_run)
             nav_layout.addWidget(btn_back)
@@ -504,7 +504,7 @@ if PYSIDE_AVAILABLE:
 
             # Control buttons
             ctrl_layout = QHBoxLayout()
-            btn_stop = QPushButton("🛑  Stop Training Run")
+            btn_stop = QPushButton("🛑  Stop Training")
             btn_stop.setStyleSheet("background-color: #f38ba8; color: #11111b; font-weight: bold;")
             btn_stop.clicked.connect(self._stop_training)
 
@@ -539,7 +539,7 @@ if PYSIDE_AVAILABLE:
             self._results_info = QLabel(format_run_results(self._run_manager))
             layout.addWidget(self._results_info)
 
-            btn_home = QPushButton("Return to Home")
+            btn_home = QPushButton("Home")
             btn_home.clicked.connect(lambda: self._stack.setCurrentIndex(0))
             layout.addWidget(btn_home)
             layout.addStretch()

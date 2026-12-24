@@ -6,6 +6,7 @@ run creation, preflight coordination, and metrics streaming.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import logging
 from pathlib import Path
 import threading
@@ -62,6 +63,16 @@ _training_state: Dict[str, Any] = {
     "error": None,
     "preflight": {"status": "NOT_RUN", "errors": [], "warnings": []},
 }
+# Every log line of the current run, so a page opened mid-run can show all of it
+_training_log: List[Dict[str, Any]] = []
+
+
+def _log_training(message: str, level: str = "info", **values: Any) -> None:
+    """Record a log line for the dashboard, with optional step values."""
+    _training_state["latest_log"] = message
+    _training_log.append(
+        {"time": datetime.now(timezone.utc).isoformat(), "level": level, "message": message, **values}
+    )
 
 
 def get_db() -> Database:
@@ -556,7 +567,7 @@ def get_connected_ports(db: Database = Depends(get_db)) -> List[Dict[str, Any]]:
     active_usb_peers = set()
     for p in ports:
         peer_ip = p.get("peer_ip")
-        is_usb_tether = "USB" in p.get("category", "") or "Tether" in p.get("category", "")
+        is_usb_tether = "Tether" in p.get("category", "")  # phones, not USB4, Pi or Jetson links
         if peer_ip and is_usb_tether:
             active_usb_peers.add(peer_ip)
             existing = [w for w in db.list_workers() if w.get("ip_address") == peer_ip]
@@ -626,7 +637,7 @@ class WebTrainingRequest(BaseModel):
 @app.post("/v1/training/start")
 def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
     """Start training job in background and stream progress to web dashboard."""
-    global _training_state
+    global _training_state, _training_log
     if _training_state["is_training"]:
         return {"status": "already_running", "run_id": _training_state["run_id"]}
 
@@ -696,14 +707,19 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
         "total_epochs": req.epochs,
         "loss": None,
         "throughput": None,
-        "latest_log": f"Initialized run {run.run_id} on {req.model} (World Size: {world_size})",
+        "latest_log": None,
         "checkpoint_sha": None,
         "is_completed": False,
         "error": None,
         "preflight": {"status": "NOT_RUN", "errors": [], "warnings": []},
     }
 
+    _training_log = []
+    _log_training(f"Run {run.run_id}: {req.model}, {world_size} device(s) expected")
+
     preflight = _run_manager.run_preflight_checks(rank_zero_worker_id=coord_id)
+    for warning in preflight.warnings:
+        _log_training(f"Preflight warning: {warning}")
     _training_state["preflight"] = {
         "status": "PASSED" if preflight.is_passed else "FAILED",
         "errors": preflight.blocking_errors,
@@ -712,7 +728,8 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
     if not preflight.is_passed:
         reason = "Preflight failed: " + "; ".join(preflight.blocking_errors)
         _run_manager.transition_state(RunState.FAILED, reason=reason)
-        _training_state.update(is_training=False, is_completed=True, error=reason, latest_log=reason)
+        _log_training(reason, level="error")
+        _training_state.update(is_training=False, is_completed=True, error=reason)
         return {"status": "preflight_failed", "run_id": run.run_id, "generation_id": run.generation_id}
 
     def worker_thread():
@@ -729,7 +746,7 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
             _run_manager.transition_state(RunState.RUNNING)
 
             effective_ws = backend._effective_world_size
-            _training_state["latest_log"] = f"Training active: {effective_ws} node(s) on {device.upper()}"
+            _log_training(f"Training active: {effective_ws} node(s) on {device.upper()}")
 
             _training_state["nodes"] = effective_ws
 
@@ -751,8 +768,11 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
                     _training_state["current_step"] = step
                     _training_state["loss"] = metrics.train_loss
                     _training_state["throughput"] = metrics.throughput_samples_per_sec
-                    _training_state["latest_log"] = (
-                        f"Epoch {epoch+1}/{req.epochs} | Step {step} | Loss: {metrics.train_loss:.4f} | {metrics.throughput_samples_per_sec:.1f} s/sec"
+                    _log_training(
+                        f"Epoch {epoch+1}/{req.epochs}, step {step}: loss {metrics.train_loss:.4f}, "
+                        f"{metrics.throughput_samples_per_sec:.0f} samples/s",
+                        step=step,
+                        loss=metrics.train_loss,
                     )
                     time.sleep(0.08)
 
@@ -763,14 +783,14 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
             backend.teardown()
             _run_manager.stop_run(reason="Completed")
             _training_state["checkpoint_sha"] = meta.sha256_hash
-            _training_state["latest_log"] = f"Training finished! Checkpoint: {meta.checkpoint_path.name}"
+            _log_training(f"Finished. Checkpoint saved as {meta.checkpoint_path.name}")
             _training_state["is_completed"] = True
         except Exception as e:
             logger.exception("Web training error: %s", e)
             if _run_manager.current_state.is_active:
                 _run_manager.transition_state(RunState.FAILED, reason=str(e))
             _training_state["error"] = str(e)
-            _training_state["latest_log"] = f"Error: {e}"
+            _log_training(f"Error: {e}", level="error")
             _training_state["is_completed"] = True
         finally:
             _training_state["is_training"] = False
@@ -783,4 +803,15 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
 def get_web_training_status() -> Dict[str, Any]:
     """Poll current training metrics and progress for web dashboard."""
     return _training_state
+
+
+@app.get("/v1/training/log")
+def get_web_training_log(since: int = 0, run_id: str = "") -> Dict[str, Any]:
+    """Return the current run's log lines from index ``since`` on.
+
+    A caller that last saw a different run gets the whole log of the current one.
+    """
+    current = _training_state["run_id"]
+    start = max(since, 0) if run_id == (current or "") else 0
+    return {"run_id": current, "entries": _training_log[start:]}
 

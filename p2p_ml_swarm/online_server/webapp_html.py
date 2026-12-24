@@ -1,1073 +1,659 @@
 """HTML, CSS, and JavaScript Single Page Application for Local ML Cluster Web Dashboard."""
 
-DASHBOARD_HTML = """<!DOCTYPE html>
+DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Local ML Cluster — Decentralized Model Training Dashboard</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0b0f19;
-      --card-bg: rgba(18, 24, 38, 0.85);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.25);
-      --success: #34d399;
-      --warning: #fbbf24;
-      --danger: #f87171;
-      --font: 'Outfit', -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local ML Cluster</title>
+<style>
+/* System fonts only: the dashboard has to work with no internet. */
+:root {
+  color-scheme: dark;
+  --ground: #0C1638; --lift: #15224C; --ink: #EDF2FF; --soft: #A3B1D6; --rule: #2A3966;
+  --glow: #8DB2FF; --bad: #FFA79B;
+  --face: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", Inter, "Noto Sans", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { background: var(--ground); }
+body { min-height: 100vh; color: var(--ink); font: 400 16px/1.5 var(--face); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+h1 { font-size: clamp(40px, 4.6vw, 62px); line-height: 1.06; font-weight: 300; letter-spacing: -.025em; text-wrap: balance; }
+h2 { font-size: 24px; line-height: 1.3; font-weight: 350; letter-spacing: -.01em; }
+.soft { color: var(--soft); }
+.good { color: var(--glow); }
+.bad { color: var(--bad); }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+/* Header */
+header .wrap { display: flex; align-items: center; gap: 40px; min-height: 76px; }
+.name { font-weight: 600; }
+nav { display: flex; gap: 28px; }
+nav a { color: var(--soft); text-decoration: none; padding: 6px 0; border-bottom: 2px solid transparent; transition: color .25s, border-color .25s; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { color: var(--ink); border-color: var(--glow); }
+#offline { margin-left: auto; }
+main.wrap { padding-block: 16px 88px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 
-    body {
-      background-color: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow-x: hidden;
-      background-image: 
-        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at 85% 85%, rgba(52, 211, 153, 0.05) 0%, transparent 40%);
-    }
+/* Buttons and fields */
+.btn { border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--ink);
+  padding: 11px 24px; cursor: pointer; text-decoration: none; display: inline-block; line-height: 1.4;
+  transition: background .25s, border-color .25s, opacity .25s; }
+.btn:hover { border-color: var(--glow); }
+.btn.main { background: var(--glow); border-color: var(--glow); color: var(--ground); font-weight: 600; }
+.btn.main:hover { background: var(--ink); border-color: var(--ink); }
+.btn.small { padding: 4px 14px; font-size: 14px; }
+.btn:disabled { opacity: .55; cursor: default; }
+label { display: grid; gap: 6px; font-size: 14px; color: var(--soft); }
+label select, label input { width: 100%; color: var(--ink); background: var(--lift); font-size: 16px;
+  border: 1px solid transparent; border-radius: 10px; padding: 10px 14px; min-height: 46px; transition: border-color .25s; }
+label select:hover, label input:hover { border-color: var(--rule); }
 
-    header {
-      background: rgba(11, 15, 25, 0.85);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--card-border);
-      padding: 16px 32px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: sticky;
-      top: 0;
-      z-index: 50;
-    }
+/* The model, and the devices that train it */
+#map { position: relative; display: grid; grid-template-columns: minmax(0, 390px) minmax(0, 1fr) minmax(0, 310px);
+  align-items: center; min-height: 560px; }
+.intro { position: relative; }
+.intro .btn { margin-top: 32px; }
+.host { margin-top: 36px; }
+.host dl { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 4px 28px; margin-top: 8px; font-size: 15px; }
+.host dt { color: var(--soft); }
+.host dd { font-variant-numeric: tabular-nums; }
+.host b { font-weight: 600; overflow-wrap: anywhere; }
+.orb { display: block; width: 100%; aspect-ratio: 1; }
+#orb { width: min(100%, 400px); justify-self: start; margin-left: 8px; }
+#cables { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#cables path { fill: none; stroke: var(--glow); stroke-linecap: round; opacity: .6; }
+#cables .idle { stroke: var(--soft); opacity: .4; }
+#cables circle { fill: var(--ink); }
+#devices { list-style: none; padding: 0; display: grid; gap: 14px; position: relative; }
+.device { background: var(--lift); border: 0; border-radius: 16px; padding: 14px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
+.device div { min-width: 0; }
+.device b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.device span { font-size: 14px; display: block; }
+.device > span { margin-left: auto; text-align: right; }
+.device .btn { flex: none; }
+.device.slot { background: transparent; border: 1px dashed var(--rule); width: 100%; cursor: pointer; color: var(--soft);
+  justify-content: flex-start; transition: color .25s, border-color .25s; }
+.device.slot:hover { color: var(--ink); border-color: var(--glow); }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
+/* Lower half of Connect */
+.pair { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 80px; padding-top: 64px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+.seg button { border: 0; background: var(--lift); border-radius: 999px; padding: 9px 20px; cursor: pointer; color: var(--soft); transition: background .25s, color .25s; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+#steps { list-style: none; padding: 0; margin-top: 24px; display: grid; gap: 20px; }
+#steps p { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+pre { font: 13px/1.7 var(--mono); background: var(--lift); border-radius: 12px; padding: 16px 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#links { list-style: none; padding: 0; margin-top: 12px; }
+#links li { display: grid; grid-template-columns: 34px 1fr auto; gap: 16px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--rule); }
+#links li:last-child { border: 0; }
+#links small { display: block; font-size: 14px; color: var(--soft); }
+#links svg { width: 34px; height: 10px; }
 
-    .logo-badge {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #0284c7, #38bdf8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 20px;
-      color: #fff;
-      box-shadow: 0 0 16px var(--accent-glow);
-    }
+/* Train */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 250px; align-items: center; gap: 40px; min-height: 270px; }
+.stage p { margin-top: 12px; min-height: 24px; }
+progress { appearance: none; width: min(100%, 520px); height: 4px; border: 0; background: var(--rule); border-radius: 2px; overflow: hidden; display: block; margin-top: 24px; }
+progress::-webkit-progress-bar { background: var(--rule); }
+progress::-webkit-progress-value { background: var(--glow); transition: width .6s; }
+progress::-moz-progress-bar { background: var(--glow); }
+.train { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 72px; align-items: start; margin-top: 32px; }
+form { display: grid; gap: 18px; }
+.figures { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 16px 24px; margin-top: 24px; }
+.figures dt { font-size: 14px; color: var(--soft); }
+.figures dd { font-size: 24px; font-weight: 350; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.plot { position: relative; margin-top: 12px; }
+#chart { display: block; width: 100%; height: 290px; }
+#chart text { font: 13px var(--face); fill: var(--soft); font-variant-numeric: tabular-nums; }
+#chart .grid { stroke: var(--rule); }
+#chart .line { fill: none; stroke: var(--glow); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#chart .area { fill: var(--glow); opacity: .1; }
+#chart .hair { stroke: var(--soft); }
+#chart circle { fill: var(--glow); stroke: var(--ground); stroke-width: 2; }
+#tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--ground); border-radius: 10px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
+#tip b { display: block; font-size: 17px; font-weight: 600; }
+#problem { color: var(--bad); max-width: 60ch; }
+.logs { margin-top: 64px; }
+.logs .head { margin-bottom: 16px; }
+#log { height: 320px; overflow-y: auto; background: var(--lift); border-radius: 16px; padding: 18px 24px;
+  font: 13px/1.85 var(--mono); scrollbar-color: var(--rule) transparent; }
+#log div { display: grid; grid-template-columns: 84px 1fr; gap: 12px; overflow-wrap: anywhere; }
 
-    .brand-text h1 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    .brand-text span {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      background: rgba(52, 211, 153, 0.12);
-      color: var(--success);
-      border: 1px solid rgba(52, 211, 153, 0.25);
-    }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--success);
-      box-shadow: 0 0 8px var(--success);
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.85); }
-    }
-
-    main {
-      flex: 1;
-      padding: 28px 32px;
-      max-width: 1400px;
-      margin: 0 auto;
-      width: 100%;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-    }
-
-    .col-full { grid-column: span 2; }
-
-    .card {
-      background: var(--card-bg);
-      backdrop-filter: blur(16px);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 24px;
-      position: relative;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .card:hover {
-      border-color: rgba(56, 189, 248, 0.2);
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-    }
-
-    .card-title {
-      font-size: 1.05rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--text);
-    }
-
-    .card-badge {
-      font-size: 0.75rem;
-      padding: 4px 10px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-    }
-
-    /* Hardware Telemetry Grid */
-    .metric-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-    }
-
-    .metric-box {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      border-radius: 12px;
-      padding: 16px;
-    }
-
-    .metric-label {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 6px;
-    }
-
-    .metric-val {
-      font-size: 1.35rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .metric-sub {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    /* Adapters & USB Table */
-    .data-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-    }
-
-    .data-table th {
-      text-align: left;
-      padding: 10px 12px;
-      color: var(--text-muted);
-      font-weight: 500;
-      border-bottom: 1px solid var(--card-border);
-      text-transform: uppercase;
-      font-size: 0.7rem;
-      letter-spacing: 0.05em;
-    }
-
-    .data-table td {
-      padding: 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-      color: var(--text);
-    }
-
-    .data-table tr:hover td {
-      background: rgba(255, 255, 255, 0.02);
-    }
-
-    .tag-usb {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-    }
-
-    .tag-net {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text-muted);
-    }
-
-    .tag-phone {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: rgba(168, 85, 247, 0.15);
-      color: #c084fc;
-      border: 1px solid rgba(168, 85, 247, 0.3);
-    }
-
-    /* Training Studio Controls */
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      margin-bottom: 20px;
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .form-group label {
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--text-muted);
-    }
-
-    .form-control {
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 10px 14px;
-      color: var(--text);
-      font-family: var(--font);
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-
-    .form-control:focus {
-      border-color: var(--accent);
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px 20px;
-      border-radius: 8px;
-      font-family: var(--font);
-      font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-      border: none;
-      transition: all 0.2s;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #0284c7, #38bdf8);
-      color: #0b0f19;
-      box-shadow: 0 4px 16px var(--accent-glow);
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
-    }
-
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text);
-      border: 1px solid var(--card-border);
-    }
-
-    .btn-secondary:hover {
-      background: rgba(255, 255, 255, 0.1);
-    }
-
-    /* Progress & Chart */
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: rgba(255, 255, 255, 0.05);
-      border-radius: 9999px;
-      overflow: hidden;
-      margin: 16px 0;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #34d399);
-      border-radius: 9999px;
-      transition: width 0.3s ease;
-    }
-
-    .chart-container {
-      width: 100%;
-      height: 180px;
-      background: rgba(0, 0, 0, 0.3);
-      border-radius: 12px;
-      border: 1px solid var(--card-border);
-      position: relative;
-      margin-top: 12px;
-    }
-
-    canvas {
-      width: 100% !important;
-      height: 100% !important;
-    }
-
-    /* Terminal Console */
-    .terminal {
-      background: #060911;
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 16px;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: #cbd5e1;
-      height: 220px;
-      overflow-y: auto;
-      line-height: 1.6;
-    }
-
-    .log-line {
-      display: flex;
-      gap: 12px;
-    }
-
-    .log-time { color: #64748b; }
-    .log-info { color: #38bdf8; }
-    .log-success { color: #34d399; }
-    .log-warn { color: #fbbf24; }
-
-    /* Modal */
-    .modal-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(8px);
-      z-index: 100;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .modal-backdrop.open { display: flex; }
-
-    .modal-box {
-      background: #121826;
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 32px;
-      max-width: 440px;
-      width: 90%;
-      text-align: center;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
-    }
-
-    .token-display {
-      font-family: var(--font-mono);
-      font-size: 2.2rem;
-      font-weight: 700;
-      letter-spacing: 0.15em;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px dashed rgba(56, 189, 248, 0.3);
-      border-radius: 12px;
-      padding: 16px;
-      margin: 20px 0;
-      user-select: all;
-    }
-  </style>
+@media (max-width: 1000px) {
+  .wrap { padding: 0 20px; }
+  .pair, .train { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  #map { grid-template-columns: minmax(0, 1fr); }
+  #orb { width: min(86%, 340px); justify-self: center; margin: 16px 0 0; }
+  #devices { margin-left: 44px; gap: 38px; padding-top: 48px; }
+  .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 170px); gap: 16px; }
+  .figures { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) { .name { display: none; } .stage { grid-template-columns: minmax(0, 1fr); } #orbTrain { width: 200px; justify-self: center; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } ::view-transition-group(*) { animation: none !important; } }
+</style>
 </head>
 <body>
+<header>
+  <div class="wrap">
+    <span class="name">Local ML Cluster</span>
+    <nav aria-label="Pages">
+      <a href="#connect" data-page="connect">Connect</a>
+      <a href="#train" data-page="train">Train</a>
+    </nav>
+    <span id="offline" class="bad" role="status" hidden>Dashboard not responding</span>
+  </div>
+</header>
 
-  <header>
-    <div class="brand">
-      <div class="logo-badge">⚡</div>
-      <div class="brand-text">
-        <h1>Local ML Cluster</h1>
-      </div>
-    </div>
-    <div class="header-actions">
-      <button class="btn btn-secondary" onclick="triggerWorkerPermissionPrompt()">📱 Connect as Worker</button>
-      <button class="btn btn-secondary" onclick="openPairingModal()">🔑 Pairing Code</button>
-      <div class="status-pill">
-        <div class="status-dot"></div>
-        <span id="clusterStatusText">CLUSTER READY</span>
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <!-- Card 1: Node Telemetry -->
-    <div class="card col-full">
-      <div class="card-header">
-        <div class="card-title">💻 Coordinator Resources</div>
-        <div class="card-badge" id="hostMetaBadge">Detecting...</div>
-      </div>
-      <div class="metric-grid">
-        <div class="metric-box">
-          <div class="metric-label">CPU Cores & Load</div>
-          <div class="metric-val" id="cpuVal">—%</div>
-          <div class="metric-sub" id="cpuSub">Cores</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">System RAM</div>
-          <div class="metric-val" id="ramVal">— GB</div>
-          <div class="metric-sub" id="ramSub">Used / Total</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Compute Device</div>
-          <div class="metric-val" id="gpuVal" style="font-size:1.05rem;">—</div>
-          <div class="metric-sub" id="gpuSub">Accelerator</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Free Storage</div>
-          <div class="metric-val" id="diskVal">— GB</div>
-          <div class="metric-sub">Preflight Target: &gt;2GB</div>
+<main class="wrap">
+  <section id="page-connect" aria-labelledby="connectTitle">
+    <div id="map">
+      <svg id="cables" aria-hidden="true"></svg>
+      <div class="intro">
+        <h1 id="connectTitle">One model, trained by all your computers</h1>
+        <a class="btn main" href="#train">Choose model</a>
+        <div class="host">
+          <b id="hostName">—</b>
+          <dl>
+            <dt>CPU</dt><dd id="hostCpu">—</dd>
+            <dt>RAM</dt><dd id="hostRam">—</dd>
+            <dt>GPU</dt><dd id="hostGpu">—</dd>
+            <dt>Free disk</dt><dd id="hostDisk">—</dd>
+          </dl>
         </div>
       </div>
+      <canvas id="orb" class="orb" aria-hidden="true"></canvas>
+      <ul id="devices" aria-label="Connected devices"></ul>
     </div>
 
-    <!-- Card 2: Cluster Communication & Data Links -->
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">🔌 Network Links</div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <div class="card-badge" id="portCountBadge" style="background: rgba(56, 189, 248, 0.1); color: var(--accent);">Scanning...</div>
-          <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="fetchPorts()">🔄 Refresh</button>
+    <div class="pair">
+      <section id="add" aria-labelledby="addTitle">
+        <h2 id="addTitle">Add a device</h2>
+        <div class="seg" id="kinds" role="group" aria-label="Device type">
+          <button type="button" data-kind="laptop">Laptop</button>
+          <button type="button" data-kind="pi">Raspberry Pi</button>
+          <button type="button" data-kind="jetson">Jetson</button>
         </div>
+        <label>Connect through<select id="via"></select></label>
+        <ol id="steps"></ol>
+      </section>
+      <section aria-labelledby="linksTitle">
+        <h2 id="linksTitle">Network links</h2>
+        <ul id="links"></ul>
+      </section>
+    </div>
+  </section>
+
+  <section id="page-train" aria-labelledby="trainTitle" hidden>
+    <div class="stage">
+      <div>
+        <h1 id="trainTitle">Not started</h1>
+        <p id="stepCounter" class="soft"></p>
+        <p id="problem" role="alert" hidden></p>
+        <progress id="progBar" value="0" max="1" aria-label="Training progress"></progress>
       </div>
-      <div style="max-height: 240px; overflow-y: auto;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Link</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Training</th>
-            </tr>
-          </thead>
-          <tbody id="portsTbody">
-            <tr><td colspan="4" style="text-align:center; color: var(--text-muted);">Detecting...</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <canvas id="orbTrain" class="orb" aria-hidden="true"></canvas>
     </div>
 
-    <!-- Card 3: Connected Workers -->
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">👥 Workers</div>
-        <div class="card-badge" id="workerCountBadge">1 Node (Coordinator)</div>
-      </div>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Node ID</th>
-            <th>Host / IP</th>
-            <th>Rank</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody id="workersTbody">
-          <tr><td colspan="4" style="text-align:center; color: var(--text-muted);">Loading...</td></tr>
-        </tbody>
-      </table>
-      <div id="workerConnectInstructions" style="margin-top:12px; padding:12px 14px; background:rgba(168, 85, 247, 0.06); border:1px solid rgba(168, 85, 247, 0.25); border-radius:10px; font-size:0.8rem; line-height:1.7;">
-        <div style="font-weight:700; color:#c084fc; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-          <span>📲</span> Add your phone
-        </div>
-        <div>1. Turn on <strong>USB Tethering</strong> in your phone's settings.</div>
-        <div>2. In your phone's browser, open:</div>
-        <div style="margin:6px 0; padding:6px 12px; background:rgba(0,0,0,0.35); border:1px solid rgba(56,189,248,0.3); border-radius:6px; font-family:var(--font-mono); font-weight:700; color:var(--accent); font-size:1rem; user-select:all;" id="usbTetherUrl">
-          http://192.168.42.138:8000
-        </div>
-        <div style="font-size:0.75rem; color:var(--text-muted);">
-          3. Tap <strong>"Grant Permission & Join Swarm"</strong>.
-        </div>
-      </div>
-    </div>
-
-    <!-- Card 4: Distributed Training Studio -->
-    <div class="card col-full">
-      <div class="card-header">
-        <div class="card-title">🚀 Training</div>
-        <div class="card-badge" id="trainStateBadge">IDLE</div>
-      </div>
-
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="modelSelect">Model Template</label>
-          <select id="modelSelect" class="form-control">
-            <option value="mnist_cnn">mnist_cnn (421k params)</option>
-            <option value="fashion_mnist_cnn">fashion_mnist_cnn (421k params)</option>
-            <option value="cifar10_convnet">cifar10_convnet (621k params)</option>
-            <option value="tabular_mlp">tabular_mlp (5.7k params)</option>
+    <div class="train">
+      <form id="trainForm">
+        <label>Model
+          <select id="modelSelect">
+            <option value="mnist_cnn">MNIST CNN</option>
+            <option value="fashion_mnist_cnn">Fashion-MNIST CNN</option>
+            <option value="cifar10_convnet">CIFAR-10 ConvNet</option>
+            <option value="tabular_mlp">Tabular MLP</option>
           </select>
-        </div>
-        <div class="form-group">
-          <label for="epochsInput">Total Epochs</label>
-          <input type="number" id="epochsInput" class="form-control" value="2" min="1" max="50">
-        </div>
-        <div class="form-group">
-          <label for="batchInput">Batch Size (Per Worker)</label>
-          <input type="number" id="batchInput" class="form-control" value="32" min="8" max="256" step="8">
-        </div>
-      </div>
+        </label>
+        <label>Epochs<input type="number" id="epochsInput" value="2" min="1" max="50" required></label>
+        <label>Batch size per device<input type="number" id="batchInput" value="32" min="8" max="256" step="8" required></label>
+        <button class="btn main" id="btnStartTrain">Start Training</button>
+      </form>
 
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <button id="btnStartTrain" class="btn btn-primary" onclick="startTraining()">▶  Launch Distributed Training</button>
-        <span id="stepCounter" style="font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-muted);">Step: 0 / 0</span>
-      </div>
-
-      <div class="progress-track">
-        <div id="progBar" class="progress-fill"></div>
-      </div>
-
-      <div class="metric-grid" style="margin-top: 10px;">
-        <div class="metric-box">
-          <div class="metric-label">Current Loss</div>
-          <div class="metric-val" id="lossDisplay">—</div>
+      <div>
+        <h2>Loss on synthetic data</h2>
+        <div class="plot">
+          <svg id="chart" tabindex="0" role="img" aria-label="Loss by step"></svg>
+          <div id="tip" hidden></div>
         </div>
-        <div class="metric-box">
-          <div class="metric-label">Throughput</div>
-          <div class="metric-val" id="throughputDisplay">— samples/s</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Preflight Gate</div>
-          <div class="metric-val" id="preflightDisplay" style="color:var(--text-muted);">NOT RUN</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Checkpoint SHA-256</div>
-          <div class="metric-val" id="shaDisplay" style="font-size:0.85rem; font-family:var(--font-mono);">Pending</div>
-        </div>
-      </div>
-
-      <div style="margin-top: 20px;">
-        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; font-weight: 600;">LOGS</div>
-        <div class="terminal" id="terminalLog">
-          <div class="log-line"><span class="log-time">[INIT]</span><span class="log-info">Local ML Cluster Control Plane active.</span></div>
-        </div>
+        <dl class="figures">
+          <div><dt>Devices</dt><dd id="nodesDisplay">—</dd></div>
+          <div><dt>Samples per second</dt><dd id="throughputDisplay">—</dd></div>
+          <div><dt>Preflight</dt><dd id="preflightDisplay">—</dd></div>
+          <div><dt>Checkpoint SHA-256</dt><dd id="shaDisplay">—</dd></div>
+        </dl>
       </div>
     </div>
-  </main>
 
-  <!-- Pairing Modal -->
-  <div id="pairModal" class="modal-backdrop">
-    <div class="modal-box">
-      <h3 style="font-size: 1.25rem; font-weight: 700;">Join Cluster</h3>
-      <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 8px;">
-        Enter this code on the other laptop:
-      </p>
-      <div id="tokenBox" class="token-display">------</div>
-      <button class="btn btn-secondary" onclick="closePairingModal()">Done</button>
-    </div>
-  </div>
-
-  <!-- Worker Permission Prompt Modal -->
-  <div id="workerPermissionModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 480px; text-align: left;">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
-        <div style="font-size:2rem; background:rgba(56,189,248,0.1); padding:10px; border-radius:12px;">📱</div>
-        <div>
-          <h3 style="font-size:1.15rem; font-weight:700; color:var(--text); margin:0;">Cluster Compute Permission</h3>
-          <span style="font-size:0.75rem; color:var(--accent);" id="permCoordHost">Coordinator: Connecting...</span>
-        </div>
+    <section class="logs" aria-labelledby="logTitle">
+      <div class="head">
+        <h2 id="logTitle">Logs</h2>
+        <button type="button" class="btn small" id="copyLog">Copy logs</button>
       </div>
+      <div id="log" tabindex="0" role="log" aria-labelledby="logTitle"></div>
+    </section>
+  </section>
+</main>
 
-      <p style="font-size:0.85rem; color:var(--text-muted); line-height:1.6; margin-bottom:16px;">
-        The cluster coordinator is requesting permission to enroll this device as a <strong>Distributed ML Training Worker</strong>.
-      </p>
+<script>
+const $ = id => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
 
-      <div style="background:rgba(0,0,0,0.3); border:1px solid var(--card-border); border-radius:10px; padding:14px; margin-bottom:20px; font-size:0.8rem; line-height:1.8;">
-        <div style="color:var(--text); font-weight:600; margin-bottom:4px;">Allocated Resources on this Device:</div>
-        <div>⚡ <strong>Worker Threads:</strong> Up to <span id="workerCpuCores" style="color:var(--accent); font-weight:700;">4</span> CPU compute threads</div>
-        <div>🧠 <strong>Memory Buffer:</strong> ~256 MB Model gradient cache</div>
-        <div>📶 <strong>Link Mode:</strong> Direct USB / Wi-Fi Peer-to-Peer</div>
-      </div>
-
-      <div style="display:flex; gap:10px; justify-content:flex-end;">
-        <button class="btn btn-secondary" onclick="denyWorkerPermission()">✖ Deny</button>
-        <button class="btn btn-primary" onclick="grantWorkerPermission()">✔ Grant Permission & Join Swarm</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let activeRunId = null;
-    let isTraining = false;
-
-    function log(msg, type = "info") {
-      const term = document.getElementById("terminalLog");
-      const time = new Date().toLocaleTimeString();
-      const line = document.createElement("div");
-      line.className = "log-line";
-      line.innerHTML = `<span class="log-time">[${time}]</span><span class="log-${type}">${msg}</span>`;
-      term.appendChild(line);
-      term.scrollTop = term.scrollHeight;
+/* Names reported by other devices are untrusted: only ever set them as text. */
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+async function getJson(path, options = {}) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 8000);
+  try {
+    const res = await fetch(path, { signal: abort.signal, ...options });
+    if (!res.ok) throw new Error(`The dashboard returned error ${res.status}`);
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+async function copy(text, button) {
+  const label = button.textContent;
+  try {
+    // The clipboard API is blocked on plain-HTTP network addresses
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+    else {
+      const area = el("textarea", { value: text });
+      document.body.append(area); area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      if (!ok) throw new Error();
     }
+    button.textContent = "Copied";
+  } catch { button.textContent = "Copy failed"; }
+  setTimeout(() => { button.textContent = label; }, 1500);
+}
 
-    function getFetchSignal(ms = 2500) {
-      if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-        return AbortSignal.timeout(ms);
-      }
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(), ms);
-      return controller.signal;
+/* Pages */
+function showPage() {
+  const page = location.hash === "#train" ? "train" : "connect";
+  for (const name of ["connect", "train"]) $("page-" + name).hidden = name !== page;
+  document.querySelectorAll("nav a").forEach(a => {
+    if (a.dataset.page === page) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  window.scrollTo(0, 0);
+  if (page === "connect") drawCables(); else drawChart();
+  if (still.matches) requestAnimationFrame(frame);
+}
+function changePage() {
+  if (document.startViewTransition && !still.matches) document.startViewTransition(showPage); else showPage();
+}
+
+/* The model: a slowly turning network. It speeds up with every training step. */
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const NODES = Array.from({ length: 300 }, (_, i) => {
+  const y = 1 - 2 * (i + 0.5) / 300, r = Math.sqrt(1 - y * y), a = i * Math.PI * (3 - Math.sqrt(5));
+  return [Math.cos(a) * r, y, Math.sin(a) * r];
+});
+const EDGES = NODES.flatMap((p, i) => NODES
+  .map((q, j) => [j, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2])
+  .filter(([j]) => j > i).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([j]) => [i, j]));
+let angle = 0.4, energy = 0, target = 0, clock = 0, lastFrame = 0;
+const pulse = () => { target = 1; };
+
+function drawOrb(canvas) {
+  const size = canvas.clientWidth, scale = Math.min(devicePixelRatio || 1, 2);
+  if (!size) return;
+  if (canvas.width !== Math.round(size * scale)) canvas.width = canvas.height = Math.round(size * scale);
+  const c = canvas.getContext("2d"), mid = size / 2, R = size * 0.4;
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  c.clearRect(0, 0, size, size);
+  const cos = Math.cos(angle), sin = Math.sin(angle), tilt = 0.35;
+  const pts = NODES.map(([x, y, z]) => {
+    const wave = 1 + (0.012 + 0.02 * energy) * Math.sin(clock * 1.6 + y * 5);
+    const x1 = (x * cos + z * sin) * wave, z1 = (z * cos - x * sin) * wave, y1 = y * wave;
+    return [mid + x1 * R, mid + (y1 * Math.cos(tilt) - z1 * Math.sin(tilt)) * R, z1 * Math.cos(tilt) + y1 * Math.sin(tilt)];
+  });
+  c.strokeStyle = "#8DB2FF"; c.fillStyle = "#EDF2FF"; c.lineWidth = 1;
+  // Lines in four depth bands: far ones fade into the ground
+  for (let band = 0; band < 4; band++) {
+    c.globalAlpha = 0.07 + band * 0.12 + energy * 0.08;
+    c.beginPath();
+    for (const [i, j] of EDGES) {
+      const depth = (pts[i][2] + pts[j][2]) / 4 + 0.5;
+      if (Math.max(0, Math.min(3, Math.floor(depth * 4))) !== band) continue;
+      c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[j][0], pts[j][1]);
     }
+    c.stroke();
+  }
+  for (const [x, y, z] of pts) {
+    const depth = Math.max(0, Math.min(1, (z + 1) / 2));
+    c.globalAlpha = 0.12 + depth * 0.88;
+    c.beginPath(); c.arc(x, y, 0.6 + depth * (1.5 + energy * 0.7), 0, 7); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+/* Dots on a cable: data both ways while training, otherwise only the device checking in. */
+function drawFlow() {
+  const training = lastStatus && lastStatus.is_training;
+  document.querySelectorAll("#cables g").forEach((g, n) => {
+    const path = g.firstChild, length = path.getTotalLength();
+    [...g.querySelectorAll("circle")].forEach((dot, i) => {
+      const inward = i % 2 === 0, shown = training || i === 0;
+      const t = (clock * (training ? 0.55 : 0.16) + i / 6 + n * 0.21) % 1;
+      const p = path.getPointAtLength(length * (inward ? 1 - t : t));
+      dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y);
+      dot.setAttribute("opacity", shown ? Math.sin(Math.PI * t) : 0);
+    });
+  });
+}
+function frame(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05); lastFrame = now;
+  energy += (target - energy) * Math.min(1, dt * 5);
+  target *= Math.exp(-dt * 0.9);
+  clock += dt; angle += dt * (0.14 + 0.7 * energy);
+  if ($("page-connect").hidden) drawOrb($("orbTrain")); else { drawOrb($("orb")); drawFlow(); }
+  if (!still.matches) requestAnimationFrame(frame);
+}
+still.addEventListener("change", () => requestAnimationFrame(frame));
 
-    function setConnectionStatus(online, msg) {
-      const pill = document.querySelector(".status-pill");
-      const dot = document.querySelector(".status-dot");
-      const text = document.getElementById("clusterStatusText");
-      if (!online) {
-        if (pill) pill.style.borderColor = "rgba(239, 68, 68, 0.4)";
-        if (dot) dot.style.background = "#ef4444";
-        if (text) text.innerText = msg || "RECONNECTING...";
-      } else {
-        if (pill) pill.style.borderColor = "rgba(52, 211, 153, 0.3)";
-        if (dot) dot.style.background = "#34d399";
-        if (text && text.innerText.includes("RECONNECTING")) text.innerText = "CLUSTER READY";
-      }
+/* Links */
+const LINKS = {
+  usb4:     { label: "USB4",     width: 7, dash: "" },
+  ethernet: { label: "Ethernet", width: 3, dash: "" },
+  usb:      { label: "USB",      width: 3, dash: "12 8" },
+  wifi:     { label: "Wi-Fi",    width: 3, dash: "0.1 9" },
+  other:    { label: "Network",  width: 1.5, dash: "" },
+};
+function linkKind(port) {
+  const c = port ? port.category : "";
+  if (c.includes("Thunderbolt")) return "usb4";
+  if (c.includes("USB")) return "usb";
+  if (c.includes("Wi-Fi")) return "wifi";
+  if (c.includes("Ethernet")) return "ethernet";
+  return "other";
+}
+const subnet = ip => (ip || "").split(".").slice(0, 3).join(".");
+let ports = [], workers = [];
+const linkOf = ip => linkKind(ports.find(p => p.ip_address && subnet(p.ip_address) === subnet(ip)));
+
+function renderLinks() {
+  // "Local Area Connection* N" are Windows' internal Wi-Fi Direct adapters: noise unless active
+  $("links").replaceChildren(...ports.filter(p => p.status === "CONNECTED" || !p.name.includes("*")).map(p => {
+    const kind = LINKS[linkKind(p)], up = p.status === "CONNECTED";
+    const sample = svg("svg", { "aria-hidden": "true" });
+    sample.append(svg("line", { x1: 4, x2: 30, y1: 5, y2: 5, stroke: `var(--${up ? "glow" : "rule"})`,
+      "stroke-width": kind.width, "stroke-dasharray": kind.dash, "stroke-linecap": "round" }));
+    const state = p.is_training_ready ? p.ip_address : up ? "Needs an IP address" : "Unplugged";
+    return el("li", {}, sample, el("div", {}, p.name, el("small", { textContent: kind.label })),
+      el("span", { textContent: !up && linkKind(p) === "wifi" ? "Off" : state, className: p.is_training_ready ? "" : "soft" }));
+  }));
+
+  const ready = ports.filter(p => p.is_training_ready), via = $("via"), chosen = via.value;
+  const signature = JSON.stringify(ready.map(p => [p.name, p.ip_address]));
+  if (via.dataset.signature !== signature) {
+    via.dataset.signature = signature;
+    via.replaceChildren(...ready.map(p =>
+      el("option", { value: p.ip_address, textContent: `${LINKS[linkKind(p)].label}, ${p.name}, ${p.ip_address}` })));
+    const rank = ["usb4", "ethernet", "wifi", "usb", "other"];
+    const here = ready.find(p => p.ip_address === location.hostname);
+    const best = here || [...ready].sort((a, b) => rank.indexOf(linkKind(a)) - rank.indexOf(linkKind(b)))[0];
+    via.value = ready.some(p => p.ip_address === chosen) ? chosen : best ? best.ip_address : "";
+    renderSteps();
+  }
+}
+
+/* Devices */
+function deviceState(w) {
+  const disk = w.telemetry && w.telemetry.disk_free_gb;
+  if (!(disk > 0)) return { ok: false, text: "Worker not running" };
+  const age = (Date.now() - Date.parse(w.last_heartbeat)) / 1000;
+  if (age > 45) return { ok: false, text: "Not responding" };
+  if (disk < 2) return { ok: false, text: "Needs 2 GB of free disk" };
+  return { ok: true, text: "Ready" };
+}
+let deviceSignature = "";
+function renderDevices() {
+  const others = workers.filter(w => !w.worker_id.startsWith("coordinator-"));
+  const signature = JSON.stringify(others.map(w => [w.worker_id, w.hostname, w.ip_address, linkOf(w.ip_address), deviceState(w).text]));
+  if (signature === deviceSignature) return;   // keep keyboard focus while polling
+  deviceSignature = signature;
+  const items = others.map(w => {
+    const state = deviceState(w);
+    const li = el("li", { className: "device" },
+      el("div", {}, el("b", { textContent: w.hostname }), el("span", { className: "soft", textContent: `${LINKS[linkOf(w.ip_address)].label}, ${w.ip_address}` })),
+      el("span", { className: state.ok ? "good" : "bad", textContent: state.text }));
+    if (!state.ok) li.append(el("button", { type: "button", className: "btn small", textContent: "Remove",
+      ariaLabel: `Remove ${w.hostname}`, onclick: () => removeDevice(w) }));
+    li.dataset.link = linkOf(w.ip_address);
+    if (state.ok) li.dataset.ok = "1";
+    return li;
+  });
+  const slot = el("button", { type: "button", className: "device slot", textContent: "Add a device", onclick: () => {
+    $("add").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    $("kinds").querySelector("[aria-pressed=true]").focus({ preventScroll: true });
+  } });
+  const li = el("li", {}, slot); li.dataset.link = "slot";
+  $("devices").replaceChildren(...items, li);
+  drawCables();
+}
+async function removeDevice(w) {
+  try { await getJson(`/v1/workers/${encodeURIComponent(w.worker_id)}/leave`, { method: "POST" }); } catch (e) { console.warn(e); }
+  fetchWorkers();
+}
+function drawCables() {
+  const box = $("map").getBoundingClientRect(), orb = $("orb").getBoundingClientRect();
+  if (!box.width) return;
+  const stacked = matchMedia("(max-width: 1000px)").matches, items = [...$("devices").children];
+  const cx = orb.left + orb.width / 2 - box.left, cy = orb.top + orb.height / 2 - box.top, radius = orb.width * 0.42;
+  $("cables").replaceChildren(...items.map((li, i) => {
+    const r = li.getBoundingClientRect(), kind = LINKS[li.dataset.link];
+    const x2 = r.left - box.left, y2 = r.top + r.height / 2 - box.top;
+    let d;
+    if (stacked) {
+      const x1 = 34 - i * Math.min(9, 28 / items.length), top = cy + radius;
+      d = `M${cx} ${top} C${cx} ${top + 50} ${x1} ${top - 10} ${x1} ${top + 60} V${y2 - 8} Q${x1} ${y2} ${x1 + 8} ${y2} H${x2}`;
+    } else {
+      const a = items.length > 1 ? (i / (items.length - 1) - 0.5) * 1.5 : 0;
+      const x1 = cx + Math.cos(a) * radius, y1 = cy + Math.sin(a) * radius, mid = (x1 + x2) / 2;
+      d = `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`;
     }
+    if (!kind) return svg("path", { d, class: "idle", "stroke-width": 1.5, "stroke-dasharray": "3 6" });
+    const g = svg("g", {});
+    g.append(svg("path", { d, "stroke-width": kind.width, "stroke-dasharray": kind.dash }));
+    if (li.dataset.ok) for (let k = 0; k < 6; k++) g.append(svg("circle", { r: kind.width / 2 + 2, opacity: 0 }));
+    return g;
+  }));
+}
 
-    async function fetchTelemetry() {
-      try {
-        const res = await fetch("/v1/telemetry", { signal: getFetchSignal(2000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        setConnectionStatus(true);
-        document.getElementById("hostMetaBadge").innerText = `${data.hostname} • ${data.os_name}`;
-        document.getElementById("cpuVal").innerText = `${data.cpu_percent.toFixed(1)}%`;
-        document.getElementById("cpuSub").innerText = `${data.cpu_count_logical} Logical / ${data.cpu_count_physical} Physical`;
-        document.getElementById("ramVal").innerText = `${data.ram_used_gb.toFixed(1)} GB`;
-        document.getElementById("ramSub").innerText = `of ${data.ram_total_gb.toFixed(1)} GB Total`;
-        document.getElementById("gpuVal").innerText = data.gpu_name || "CPU-only";
-        document.getElementById("diskVal").innerText = `${data.disk_free_gb.toFixed(1)} GB`;
-      } catch (err) {
-        console.warn("Telemetry fetch error:", err);
-        setConnectionStatus(false, "DISCONNECTED");
-      }
-    }
+/* Commands for a new device */
+let kind = "laptop";
+function renderSteps() {
+  const ip = $("via").value;
+  const extra = location.port && location.port !== "8000" ? ` --port ${location.port}` : "";
+  const run = `-m p2p_ml_swarm.cluster_worker --coordinator ${ip}${extra}`;
+  const packages = "psutil pyyaml tqdm boto3 safetensors";
+  const venv = "python3 -m venv --system-site-packages ~/ml\n";
+  const steps = {
+    laptop: [["Install", `pip install "torch>=2.6.0" numpy ${packages}`], ["Join", `python ${run}`]],
+    pi: [["Install", `${venv}~/ml/bin/pip install "torch>=2.6.0" --index-url https://download.pytorch.org/whl/cpu\n~/ml/bin/pip install numpy ${packages}`],
+         ["Join", `~/ml/bin/python ${run}`]],
+    jetson: [["Install", `${venv}~/ml/bin/pip install torch==2.8.0 --index-url https://pypi.jetson-ai-lab.io/jp6/cu126\n~/ml/bin/pip install "numpy<2" ${packages}`],
+             ["Join", `~/ml/bin/python ${run}`]],
+  }[kind];
+  document.querySelectorAll("#kinds button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
+  $("steps").replaceChildren(...(ip ? steps : steps.slice(0, 1)).map(([title, command]) => {
+    const button = el("button", { type: "button", className: "btn small", textContent: "Copy", ariaLabel: `Copy ${title.toLowerCase()} command` });
+    button.onclick = () => copy(command, button);
+    return el("li", {}, el("p", {}, `${title}, from the project folder`, button), el("pre", { textContent: command }));
+  }));
+}
 
-    let previousConnectedPorts = new Map();
+/* Polling */
+let misses = 0;
+function reached(ok) { misses = ok ? 0 : misses + 1; $("offline").hidden = misses < 3; }
+async function fetchHost() {
+  try {
+    const t = await getJson("/v1/telemetry");
+    $("hostName").textContent = t.hostname;
+    $("hostCpu").textContent = `${t.cpu_percent.toFixed(0)}% of ${t.cpu_count_logical} threads`;
+    $("hostRam").textContent = `${t.ram_used_gb.toFixed(1)} of ${t.ram_total_gb.toFixed(1)} GB`;
+    $("hostGpu").textContent = t.gpu_name || "None";
+    $("hostDisk").textContent = `${t.disk_free_gb.toFixed(0)} GB`;
+    reached(true);
+  } catch { reached(false); }
+}
+async function fetchPorts() {
+  try { ports = await getJson("/v1/ports"); renderLinks(); renderDevices(); } catch (e) { console.warn(e); }
+}
+async function fetchWorkers() {
+  try { workers = await getJson("/v1/workers"); renderDevices(); } catch (e) { console.warn(e); }
+}
+function every(ms, task) { (async function loop() { await task(); setTimeout(loop, ms); })(); }
 
-    async function fetchPorts() {
-      try {
-        const res = await fetch("/v1/ports", { signal: getFetchSignal(1500) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const ports = await res.json();
+/* Training */
+let logRun = null, logCount = 0, losses = [], starting = false;
+function resetRun(id) { logRun = id; logCount = 0; losses = []; $("log").replaceChildren(); drawChart(); }
 
-        const currentConnectedMap = new Map();
-        ports.forEach(p => {
-          if (p.status === "CONNECTED") {
-            currentConnectedMap.set(p.device_id, p.name);
-          }
-        });
+async function fetchLog() {
+  const data = await getJson(`/v1/training/log?since=${logCount}&run_id=${encodeURIComponent(logRun || "")}`);
+  if (data.run_id !== logRun) resetRun(data.run_id);
+  if (!data.entries.length) return;
+  const box = $("log"), pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  for (const e of data.entries) {
+    box.append(el("div", { className: e.level === "error" ? "bad" : "" },
+      el("span", { className: "soft", textContent: new Date(e.time).toLocaleTimeString([], { hour12: false }) }),
+      el("span", { textContent: e.message })));
+    if (e.step) pulse();
+    if (typeof e.loss === "number" && isFinite(e.loss)) losses.push({ step: e.step, loss: e.loss });
+  }
+  logCount += data.entries.length;
+  if (pinned) box.scrollTop = box.scrollHeight;
+  drawChart();
+}
+let lastStatus = null;
+function renderStatus(s) {
+  lastStatus = s;
+  const busy = s.is_training;
+  const title = busy ? "Training" : s.error ? "Failed" : s.is_completed ? "Finished" : "Not started";
+  $("trainTitle").textContent = title;
+  $("btnStartTrain").disabled = busy || starting;
+  $("btnStartTrain").textContent = busy ? "Training..." : "Start Training";
+  $("problem").hidden = !s.error;
+  $("problem").textContent = s.error || "";
+  $("progBar").value = s.total_steps ? s.current_step / s.total_steps : 0;
+  $("stepCounter").textContent = s.total_steps
+    ? `Step ${s.current_step} of ${s.total_steps}, epoch ${s.current_epoch} of ${s.total_epochs}` : "";
+  $("nodesDisplay").textContent = s.current_step ? s.nodes : "—";
+  $("throughputDisplay").textContent = typeof s.throughput === "number" ? s.throughput.toFixed(0) : "—";
+  const pre = s.preflight ? s.preflight.status : "NOT_RUN";
+  $("preflightDisplay").textContent = { PASSED: "Passed", FAILED: "Failed" }[pre] || "—";
+  $("preflightDisplay").className = { PASSED: "good", FAILED: "bad" }[pre] || "";
+  $("shaDisplay").textContent = s.checkpoint_sha ? s.checkpoint_sha.slice(0, 12) : "—";
+  $("shaDisplay").title = s.checkpoint_sha || "";
+}
+async function fetchTraining() {
+  try { renderStatus(await getJson("/v1/training/status")); await fetchLog(); } catch (e) { console.warn(e); }
+}
+$("trainForm").onsubmit = async event => {
+  event.preventDefault();
+  if (starting) return;
+  starting = true; $("btnStartTrain").disabled = true;
+  let failure = null;
+  try {
+    await getJson("/v1/training/start", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: $("modelSelect").value, epochs: +$("epochsInput").value, batch_size: +$("batchInput").value }) });
+  } catch (e) { failure = e; }
+  starting = false;
+  await fetchTraining();
+  if (failure) {
+    $("btnStartTrain").disabled = false;
+    $("problem").hidden = false;
+    $("problem").textContent = `Training did not start. ${failure.message}`;
+  }
+};
+$("copyLog").onclick = () => copy([...$("log").children].map(d => [...d.children].map(c => c.textContent).join("  ")).join("\n"), $("copyLog"));
 
-        // Detect newly plugged in hardware
-        for (const [id, name] of currentConnectedMap.entries()) {
-          if (!previousConnectedPorts.has(id)) {
-            if (previousConnectedPorts.size > 0) {
-              log(`🔌 [HARDWARE PLUGGED] "${name}" connected to port!`, "success");
-            }
-          }
-        }
+/* Loss chart */
+let plot = null, focusIndex = null;
+function drawChart() {
+  const chart = $("chart"), W = chart.clientWidth, H = 290;
+  if (!W) return;
+  const L = 48, R = 58, T = 14, B = 30, out = [];
+  const values = losses.map(p => p.loss);
+  let lo = values.length ? Math.min(...values) : 0, hi = values.length ? Math.max(...values) : 1;
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 0.5;
+  if (values.length) { lo -= pad; hi += pad; }
+  const last = losses.length ? Math.max(lastStatus && lastStatus.total_steps || 0, losses[losses.length - 1].step) : 1;
+  const x = s => L + (last > 1 ? (s - 1) / (last - 1) : 0) * (W - L - R);
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  for (let i = 0; i < 4; i++) {
+    const v = lo + (hi - lo) * i / 3;
+    out.push(svg("line", { class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    if (values.length) out.push(svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, v.toFixed(2)));
+  }
+  if (losses.length) {
+    out.push(svg("text", { x: L, y: H - 8 }, "Step 1"));
+    if (last > 1) out.push(svg("text", { x: W - R, y: H - 8, "text-anchor": "end" }, last));
+    out.push(svg("path", { class: "area", d: `M${x(losses[0].step)} ${H - B}` + losses.map(p => `L${x(p.step)} ${y(p.loss)}`).join("") + `L${x(losses[losses.length - 1].step)} ${H - B}Z` }));
+    out.push(svg("path", { class: "line", d: losses.map((p, i) => `${i ? "L" : "M"}${x(p.step)} ${y(p.loss)}`).join("") }));
+    const end = losses[losses.length - 1];
+    out.push(svg("circle", { cx: x(end.step), cy: y(end.loss), r: 5 }));
+    out.push(svg("text", { x: x(end.step) + 10, y: y(end.loss) + 4, style: "fill:var(--ink)" }, end.loss.toFixed(4)));
+    chart.setAttribute("aria-label", `Loss by step. Step ${end.step}, loss ${end.loss.toFixed(4)}`);
+  }
+  plot = { x, y, W };
+  chart.replaceChildren(...out);
+  if (focusIndex !== null) showPoint(focusIndex);
+}
+function showPoint(i) {
+  document.querySelectorAll("#chart .hover").forEach(n => n.remove());
+  if (i === null || !losses.length) { focusIndex = null; $("tip").hidden = true; return; }
+  focusIndex = Math.max(0, Math.min(i, losses.length - 1));
+  const p = losses[focusIndex], px = plot.x(p.step), tip = $("tip");
+  $("chart").append(svg("line", { class: "hair hover", x1: px, x2: px, y1: 14, y2: 260 }),
+    svg("circle", { class: "hover", cx: px, cy: plot.y(p.loss), r: 5 }));
+  tip.replaceChildren(el("b", { textContent: p.loss.toFixed(4) }), `Step ${p.step}`);
+  tip.hidden = false;
+  tip.style.left = Math.min(px + 12, plot.W - tip.offsetWidth) + "px";
+}
+$("chart").onpointermove = event => {
+  if (!losses.length) return;
+  const px = event.clientX - $("chart").getBoundingClientRect().left;
+  let best = 0;
+  losses.forEach((p, i) => { if (Math.abs(plot.x(p.step) - px) < Math.abs(plot.x(losses[best].step) - px)) best = i; });
+  showPoint(best);
+};
+$("chart").onpointerleave = $("chart").onblur = () => showPoint(null);
+$("chart").onfocus = () => { if (focusIndex === null) showPoint(losses.length - 1); };
+$("chart").onkeydown = event => {
+  const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (move) { event.preventDefault(); showPoint((focusIndex ?? losses.length - 1) + move); }
+};
 
-        // Detect unplugged hardware
-        for (const [id, name] of previousConnectedPorts.entries()) {
-          if (!currentConnectedMap.has(id)) {
-            log(`⚡ [HARDWARE UNPLUGGED] "${name}" disconnected from port!`, "warn");
-          }
-        }
-
-        previousConnectedPorts = currentConnectedMap;
-
-        const badge = document.getElementById("portCountBadge");
-        if (badge) {
-          badge.innerText = `${currentConnectedMap.size} Active Port(s)`;
-        }
-
-        const tbody = document.getElementById("portsTbody");
-        if (!tbody) return;
-        tbody.innerHTML = "";
-
-        ports.forEach(p => {
-          const tr = document.createElement("tr");
-          const isConnected = p.status === "CONNECTED";
-          const statusColor = isConnected ? "var(--success)" : "var(--text-muted)";
-          const statusText = isConnected ? "● UP" : "○ DOWN";
-
-          let tagClass = "tag-net";
-          let icon = "🌐";
-          if (p.category.includes("USB")) {
-            tagClass = "tag-usb";
-            icon = "🔌";
-          } else if (p.category.includes("Wi-Fi")) {
-            tagClass = "tag-accent";
-            icon = "📡";
-          } else if (p.category.includes("Ethernet")) {
-            tagClass = "tag-net";
-            icon = "🖧";
-          }
-
-          let eligibilityBadge = `<span class="tag-net" style="color:var(--text-muted);">Awaiting IP Link</span>`;
-          if (p.is_training_ready) {
-            eligibilityBadge = `<span class="tag-usb" style="background:rgba(52,211,153,0.15); color:var(--success); border-color:rgba(52,211,153,0.3); font-weight:700;">✔ READY (${p.ip_address})</span>`;
-          } else if (p.ip_address) {
-            eligibilityBadge = `<span style="font-family:var(--font-mono); font-size:0.75rem; color:var(--text-muted);">${p.ip_address}</span>`;
-          }
-
-          let peerHtml = "";
-          if (p.peer_ip) {
-            peerHtml = `
-              <div style="margin-top:6px; display:flex; align-items:center; gap:8px;">
-                <span class="tag-phone">📱 Peer: ${p.peer_ip}</span>
-                <button class="btn btn-primary" style="font-size:0.7rem; padding:3px 8px; border-radius:4px;" onclick="solicitPeer('${p.peer_ip}', '${p.name}')">⚡ Request Resources</button>
-              </div>
-            `;
-          }
-
-          if (p.category.includes("USB") && p.ip_address) {
-            const urlBox = document.getElementById("usbTetherUrl");
-            if (urlBox) urlBox.innerText = `http://${p.ip_address}:8000`;
-          }
-
-          tr.innerHTML = `
-            <td style="font-weight: 600;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span>${icon}</span>
-                <span>${p.name}</span>
-              </div>
-              ${peerHtml}
-            </td>
-            <td><span class="${tagClass}">${p.category}</span></td>
-            <td><span style="color:${statusColor}; font-weight:700; font-size:0.75rem;">${statusText}</span></td>
-            <td>${eligibilityBadge}</td>
-          `;
-          tbody.appendChild(tr);
-        });
-      } catch (err) {
-        console.warn("Ports fetch error:", err);
-      }
-    }
-
-    async function solicitPeer(peerIp, ifaceName) {
-      log(`⚡ Dispatching compute resource solicitation to [${peerIp}]...`, "info");
-      try {
-        const res = await fetch("/v1/workers/solicit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ peer_ip: peerIp, hostname: "Android Mobile Device", connection_mode: "OFFLINE_USB" })
-        });
-        const data = await res.json();
-        log(`✔ Resource request acknowledged by ${peerIp}! Enrolled as worker node.`, "success");
-        fetchWorkers();
-      } catch (err) {
-        log(`Failed to dispatch request to ${peerIp}: ${err}`, "warn");
-      }
-    }
-
-    async function fetchWorkers() {
-      try {
-        const res = await fetch("/v1/workers", { signal: getFetchSignal(2000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const workers = await res.json();
-        const tbody = document.getElementById("workersTbody");
-        tbody.innerHTML = "";
-        document.getElementById("workerCountBadge").innerText = `${workers.length} Node(s)`;
-        workers.forEach(w => {
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td style="font-family: var(--font-mono); font-size: 0.8rem;">${w.worker_id}</td>
-            <td>${w.hostname} <span style="color:var(--text-muted); font-size:0.75rem;">(${w.ip_address})</span></td>
-            <td><span style="color:var(--accent); font-weight:700;">Rank ${w.rank !== null ? w.rank : '—'}</span></td>
-            <td><span style="color:var(--success); font-weight:600;">${w.state}</span></td>
-          `;
-          tbody.appendChild(tr);
-        });
-      } catch (err) {
-        console.warn("Workers error:", err);
-      }
-    }
-
-    async function openPairingModal() {
-      try {
-        const res = await fetch("/v1/pairing/generate", { method: "POST" });
-        const data = await res.json();
-        document.getElementById("tokenBox").innerText = data.token;
-        document.getElementById("pairModal").classList.add("open");
-        log(`Generated pairing token: ${data.token}`, "info");
-      } catch (err) {
-        alert("Failed to generate pairing token");
-      }
-    }
-
-    function closePairingModal() {
-      document.getElementById("pairModal").classList.remove("open");
-      fetchWorkers();
-    }
-
-    let currentEnrolledWorkerId = localStorage.getItem("ml_cluster_worker_id") || null;
-    let workerHeartbeatTimer = null;
-
-    function triggerWorkerPermissionPrompt() {
-      const cores = navigator.hardwareConcurrency || 4;
-      const coreSpan = document.getElementById("workerCpuCores");
-      if (coreSpan) coreSpan.innerText = cores;
-      const hostMeta = document.getElementById("hostMetaBadge");
-      const host = hostMeta ? hostMeta.innerText.split("•")[0].trim() : "Local Coordinator";
-      const permHost = document.getElementById("permCoordHost");
-      if (permHost) permHost.innerText = `Coordinator: ${host || "LAPTOP-OJCJLVNE"}`;
-      document.getElementById("workerPermissionModal").classList.add("open");
-    }
-
-    function denyWorkerPermission() {
-      document.getElementById("workerPermissionModal").classList.remove("open");
-      log("✖ Worker compute permission was declined on this device.", "warn");
-    }
-
-    async function grantWorkerPermission() {
-      document.getElementById("workerPermissionModal").classList.remove("open");
-
-      const cores = navigator.hardwareConcurrency || 4;
-      const mem = navigator.deviceMemory || 4;
-      const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-      const hostName = isMobile 
-        ? (/Android/i.test(navigator.userAgent) ? "Android Mobile Worker" : "iOS Mobile Worker")
-        : (navigator.platform ? `${navigator.platform} Worker` : "Connected Laptop Worker");
-
-      const randomSuffix = Math.random().toString(36).substring(2, 7);
-      const workerId = currentEnrolledWorkerId || `worker-${isMobile ? 'mobile' : 'node'}-${randomSuffix}`;
-      currentEnrolledWorkerId = workerId;
-      localStorage.setItem("ml_cluster_worker_id", workerId);
-
-      log(`📱 Requesting cluster enrollment for [${hostName}]...`, "info");
-
-      try {
-        const enrollRes = await fetch("/v1/workers/enroll", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            worker_id: workerId,
-            hostname: hostName,
-            ip_address: window.location.hostname,
-            connection_mode: "OFFLINE_USB",
-            os_name: navigator.platform || "Web Worker Client",
-            telemetry: {
-              cpu_count_logical: cores,
-              ram_total_gb: mem,
-              ram_used_gb: +(mem * 0.35).toFixed(1),
-              cpu_percent: 18.5
-            }
-          })
-        });
-
-        if (enrollRes.ok) {
-          log(`✔ PERMISSION GRANTED! Enrolled as ${workerId} [${hostName}].`, "success");
-          fetchWorkers();
-
-          // Start recurring heartbeat loop
-          if (workerHeartbeatTimer) clearInterval(workerHeartbeatTimer);
-          workerHeartbeatTimer = setInterval(async () => {
-            try {
-              await fetch("/v1/workers/heartbeat", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  worker_id: workerId,
-                  state: isTraining ? "TRAINING" : "READY",
-                  telemetry: {
-                    cpu_percent: isTraining ? 82.0 : 12.0,
-                    ram_used_gb: +(mem * 0.4).toFixed(1)
-                  }
-                })
-              });
-            } catch (e) {
-              console.warn("Worker heartbeat error", e);
-            }
-          }, 3000);
-        } else {
-          log("Failed to enroll worker node into cluster.", "warn");
-        }
-      } catch (err) {
-        log(`Worker enrollment network error: ${err}`, "warn");
-      }
-    }
-
-    async function disconnectWorkerNode() {
-      if (!currentEnrolledWorkerId) return;
-      try {
-        await fetch(`/v1/workers/${currentEnrolledWorkerId}/leave`, { method: "POST" });
-        log(`Worker ${currentEnrolledWorkerId} voluntarily left the cluster.`, "info");
-      } catch (e) {}
-      if (workerHeartbeatTimer) clearInterval(workerHeartbeatTimer);
-      localStorage.removeItem("ml_cluster_worker_id");
-      currentEnrolledWorkerId = null;
-      fetchWorkers();
-    }
-
-    async function startTraining() {
-      if (isTraining) return;
-      isTraining = true;
-      document.getElementById("btnStartTrain").disabled = true;
-      document.getElementById("btnStartTrain").innerText = "⏳ Training in Progress...";
-      document.getElementById("trainStateBadge").innerText = "RUNNING";
-      document.getElementById("clusterStatusText").innerText = "TRAINING RUN ACTIVE";
-      // Clear the previous run's numbers so they are never shown as this run's results
-      document.getElementById("lossDisplay").innerText = "—";
-      document.getElementById("throughputDisplay").innerText = "— samples/s";
-      document.getElementById("shaDisplay").innerText = "Pending";
-
-      const model = document.getElementById("modelSelect").value;
-      const epochs = parseInt(document.getElementById("epochsInput").value);
-      const batch_size = parseInt(document.getElementById("batchInput").value);
-
-      log(`Launching training job: ${model} | Epochs: ${epochs} | Batch: ${batch_size}`, "info");
-
-      try {
-        const res = await fetch("/v1/training/start", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, epochs, batch_size })
-        });
-        if (!res.ok) throw new Error(`server returned ${res.status}`);
-        const data = await res.json();
-        activeRunId = data.run_id;
-        log(`Run initialized: ${activeRunId} [Gen: ${data.generation_id}]`, "success");
-        pollTrainingStatus();
-      } catch (err) {
-        log(`Failed to initiate run: ${err}`, "warn");
-        isTraining = false;
-        document.getElementById("btnStartTrain").disabled = false;
-        document.getElementById("btnStartTrain").innerText = "▶  Launch Distributed Training";
-        document.getElementById("trainStateBadge").innerText = "FAILED";
-        document.getElementById("clusterStatusText").innerText = "CLUSTER READY";
-      }
-    }
-
-    function showPreflight(preflight) {
-      const el = document.getElementById("preflightDisplay");
-      const colors = { PASSED: "var(--success)", FAILED: "var(--danger)" };
-      el.innerText = preflight.status.replace("_", " ");
-      el.style.color = colors[preflight.status] || "var(--text-muted)";
-      el.title = preflight.errors.concat(preflight.warnings).join("\\n");
-    }
-
-    async function pollTrainingStatus() {
-      if (!isTraining || !activeRunId) return;
-
-      try {
-        const res = await fetch(`/v1/training/status?run_id=${activeRunId}`);
-        const data = await res.json();
-
-        showPreflight(data.preflight);
-
-        if (data.loss !== null) {
-          document.getElementById("lossDisplay").innerText = data.loss.toFixed(4);
-        }
-        if (data.throughput !== null) {
-          document.getElementById("throughputDisplay").innerText = `${data.throughput.toFixed(1)} samples/s`;
-        }
-
-        const pct = (data.current_step / Math.max(data.total_steps, 1)) * 100;
-        document.getElementById("progBar").style.width = `${pct}%`;
-        document.getElementById("stepCounter").innerText = `Step: ${data.current_step} / ${data.total_steps} (Epoch ${data.current_epoch}/${data.total_epochs})`;
-
-        if (data.latest_log) {
-          log(data.latest_log, "info");
-        }
-
-        if (data.is_completed) {
-          isTraining = false;
-          document.getElementById("btnStartTrain").disabled = false;
-          document.getElementById("btnStartTrain").innerText = "▶  Launch Distributed Training";
-          document.getElementById("trainStateBadge").innerText = data.error ? "FAILED" : "COMPLETED";
-          document.getElementById("clusterStatusText").innerText = "CLUSTER READY";
-          document.getElementById("shaDisplay").innerText = data.checkpoint_sha ? data.checkpoint_sha.slice(0, 12) + "..." : "None";
-          if (data.error) {
-            log(`Training FAILED: ${data.error}`, "warn");
-          } else {
-            log(`Training session COMPLETED. Checkpoint persisted.`, "success");
-          }
-          return;
-        }
-
-        setTimeout(pollTrainingStatus, 800);
-      } catch (err) {
-        setTimeout(pollTrainingStatus, 1500);
-      }
-    }
-
-    // Initialize
-    fetchTelemetry();
-    fetchPorts();
-    fetchWorkers();
-    setInterval(fetchTelemetry, 3000);
-    setInterval(fetchPorts, 1000);
-    setInterval(fetchWorkers, 3000);
-
-    // Auto-prompt permission if visiting from another device on the network / USB
-    const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-    if (!isLocalhost && !currentEnrolledWorkerId) {
-      setTimeout(triggerWorkerPermissionPrompt, 600);
-    }
-  </script>
+/* Start */
+$("kinds").onclick = event => { if (event.target.dataset.kind) { kind = event.target.dataset.kind; renderSteps(); } };
+$("via").onchange = renderSteps;
+window.addEventListener("hashchange", changePage);
+new ResizeObserver(() => { drawCables(); drawChart(); }).observe(document.querySelector("main"));
+renderSteps();
+showPage();
+requestAnimationFrame(frame);
+every(3000, fetchHost);
+every(3000, fetchPorts);
+every(3000, fetchWorkers);
+every(800, fetchTraining);
+</script>
 </body>
 </html>
 """

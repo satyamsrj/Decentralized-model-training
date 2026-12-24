@@ -18,6 +18,7 @@ def __getattr__(name: str):
         "RunManager": "p2p_ml_swarm.control.run_manager",
         "WorkerRegistry": "p2p_ml_swarm.control.worker_registry",
         "DDPBackend": "p2p_ml_swarm.training.ddp_backend",
+        "CustomSwarmBackend": "p2p_ml_swarm.training.custom_swarm_backend",
         "MainWindow": "p2p_ml_swarm.gui",
         "launch_gui": "p2p_ml_swarm.gui",
     }
@@ -42,6 +43,7 @@ __all__ = [
     "RunManager",
     "WorkerRegistry",
     "DDPBackend",
+    "CustomSwarmBackend",
     "MainWindow",
     "launch_gui",
     "__version__",

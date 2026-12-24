@@ -24,7 +24,9 @@ from p2p_ml_swarm.agent.hardware_probe import probe_hardware
 from p2p_ml_swarm.control.run_manager import RunManager
 from p2p_ml_swarm.control.run_state import ConnectionMode, RunState, WorkerIdentity, WorkerTelemetry
 from p2p_ml_swarm.control.worker_registry import WorkerRegistry
+from p2p_ml_swarm.networking.gradient_transport import DEFAULT_TRANSPORT_PORT
 from p2p_ml_swarm.networking.interface_probe import find_usb_network_interfaces, probe_network_interfaces
+from p2p_ml_swarm.training.custom_swarm_backend import CustomSwarmBackend
 from p2p_ml_swarm.training.ddp_backend import DDPBackend
 from p2p_ml_swarm.training.model_registry import (
     MODEL_REGISTRY,
@@ -124,9 +126,6 @@ class ClusterApp(tk.Tk):
         title = tk.Label(header, text="⚡ LOCAL ML CLUSTER", font=("Segoe UI", 16, "bold"), bg="#11111b", fg="#89b4fa")
         title.pack(side="left")
 
-        subtitle = tk.Label(header, text=" — Distributed Multi-Computer Model Training (PyTorch DDP)", font=("Segoe UI", 11), bg="#11111b", fg="#a6adc8")
-        subtitle.pack(side="left", padx=5)
-
         self._status_badge = tk.Label(header, text="● READY", font=("Segoe UI", 10, "bold"), bg="#11111b", fg="#a6e3a1")
         self._status_badge.pack(side="right")
 
@@ -183,7 +182,7 @@ class ClusterApp(tk.Tk):
         card = tk.Frame(container, bg="#181825", padx=15, pady=15, relief="groove", bd=1)
         card.pack(fill="x", pady=15)
 
-        card_title = tk.Label(card, text="💻 Local Node Compute Resources", font=("Segoe UI", 11, "bold"), bg="#181825", fg="#89b4fa")
+        card_title = tk.Label(card, text="💻 This Computer", font=("Segoe UI", 11, "bold"), bg="#181825", fg="#89b4fa")
         card_title.pack(anchor="w", pady=(0, 8))
 
         report = probe_hardware()
@@ -198,7 +197,7 @@ class ClusterApp(tk.Tk):
         self._res_lbl = tk.Label(card, text=res_text, font=("Consolas", 10), justify="left", bg="#181825", fg="#a6adc8")
         self._res_lbl.pack(anchor="w")
 
-        btn_refresh = ttk.Button(container, text="🔄  Scan Network Adapters & USB Links", style="Action.TButton", command=self._refresh_adapters)
+        btn_refresh = ttk.Button(container, text="🔄  Scan Network Links", style="Action.TButton", command=self._refresh_adapters)
         btn_refresh.pack(anchor="e", pady=10)
 
         self._refresh_adapters()
@@ -276,7 +275,7 @@ class ClusterApp(tk.Tk):
     def _generate_code(self) -> None:
         token = self._registry.generate_pairing_token(f"worker-{len(self._registry.list_workers())}")
         self._pair_code_lbl.config(text=f"Pairing Code: {token}", fg="#a6e3a1")
-        messagebox.showinfo("New Pairing Code", f"Pairing code generated:\n\n{token}\n\nEnter this code on any peer computer connected via USB/LAN to enroll.")
+        messagebox.showinfo("New Pairing Code", f"{token}\n\nEnter this code on the other computer.")
 
     def _build_training_tab(self, parent: ttk.Frame) -> None:
         container = tk.Frame(parent, bg="#1e1e2e", padx=15, pady=15)
@@ -329,7 +328,7 @@ class ClusterApp(tk.Tk):
         status_bar = tk.Frame(self, bg="#11111b", height=25, padx=15, pady=4)
         status_bar.pack(fill="x", side="bottom")
 
-        self._status_text = tk.Label(status_bar, text="Cluster Status: Idle — PyTorch DDP Ready", font=("Segoe UI", 9), bg="#11111b", fg="#a6adc8")
+        self._status_text = tk.Label(status_bar, text="Cluster Status: Idle", font=("Segoe UI", 9), bg="#11111b", fg="#a6adc8")
         self._status_text.pack(side="left")
 
         ver_lbl = tk.Label(status_bar, text=f"PyTorch {torch.__version__} | Python {sys.version.split()[0]}", font=("Segoe UI", 9), bg="#11111b", fg="#6c7086")
@@ -397,19 +396,31 @@ class ClusterApp(tk.Tk):
             model = template.model_factory()
 
             coord_id = "coordinator-local-0"
+            workers = self._registry.list_workers()
+            peer_addresses = [
+                f"{w.identity.ip_address}:{DEFAULT_TRANSPORT_PORT}"
+                for w in workers
+                if w.identity.worker_id != coord_id
+                and w.identity.ip_address
+                and w.identity.ip_address not in ("127.0.0.1", "localhost")
+                and w.state.is_healthy
+            ]
+            world_size = 1 + len(peer_addresses)
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+
             run = self._run_manager.create_run(
                 connection_mode=ConnectionMode.OFFLINE_USB,
                 model_template=model_name,
                 model_sha256=template.compute_architecture_hash(),
                 dataset_manifest_sha256="manifest-sha256-verified",
-                world_size=len(self._registry.list_workers()),
+                world_size=world_size,
                 batch_size=batch_size,
                 learning_rate=0.001,
                 total_epochs=epochs,
-                rendezvous_endpoint="tcp://127.0.0.1:29500",
-                backend_name="PyTorch DDP",
+                rendezvous_endpoint=f"tcp://0.0.0.0:{DEFAULT_TRANSPORT_PORT}",
+                backend_name="Custom Swarm All-Reduce",
             )
-            self._log(f"Initialized run '{run.run_id}' [Generation: {run.generation_id}]")
+            self._log(f"Initialized run '{run.run_id}' [Generation: {run.generation_id}] (Target World Size: {world_size})")
 
             # Preflight verification
             self._log("Running cluster preflight safety checks...")
@@ -418,20 +429,23 @@ class ClusterApp(tk.Tk):
                 self._log(f"Preflight check failed: {report.blocking_errors}")
                 return
 
-            self._log("Preflight checks passed. Initializing DDP backend...")
+            self._log(f"Preflight checks passed. Initializing Custom Swarm All-Reduce backend (Peers: {len(peer_addresses)})...")
             self._run_manager.transition_state(RunState.STARTING)
-            backend = DDPBackend(model=model)
+            backend = CustomSwarmBackend(model=model, peer_addresses=peer_addresses)
             backend.setup(
-                world_size=1,
+                world_size=world_size,
                 rank=0,
-                rendezvous_endpoint="tcp://127.0.0.1:29500",
+                rendezvous_endpoint=f"tcp://0.0.0.0:{DEFAULT_TRANSPORT_PORT}",
                 config={"learning_rate": 0.001, "optimizer": "adam", "loss_fn": "cross_entropy"},
-                device="cpu",
+                device=device,
             )
             self._run_manager.transition_state(RunState.RUNNING)
 
+            effective_ws = backend._effective_world_size
+            self._log(f"Training active with effective world_size={effective_ws} on {device.upper()}")
+
             train_ds, val_ds = build_synthetic_dataset(template.name.split("_")[0], num_samples=320)
-            train_loader, _ = create_distributed_loaders(train_ds, val_ds, batch_size=batch_size, world_size=1, rank=0)
+            train_loader, _ = create_distributed_loaders(train_ds, val_ds, batch_size=batch_size, world_size=effective_ws, rank=0)
             total_steps = epochs * len(train_loader)
             global_step = 0
 
@@ -472,7 +486,7 @@ class ClusterApp(tk.Tk):
             self._is_training = False
             self._btn_start.config(state="normal")
             self._status_badge.config(text="● READY", fg="#a6e3a1")
-            self._status_text.config(text="Cluster Status: Idle — PyTorch DDP Ready")
+            self._status_text.config(text="Cluster Status: Idle")
 
 
 def launch_tk_gui() -> None:

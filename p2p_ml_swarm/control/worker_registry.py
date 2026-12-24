@@ -225,6 +225,15 @@ class WorkerRegistry:
         """Return list of all registered worker records."""
         return list(self._workers.values())
 
+    def remove_worker(self, worker_id: str) -> bool:
+        """Remove a worker node from the registry on departure."""
+        if worker_id in self._workers:
+            del self._workers[worker_id]
+            logger.info("Worker '%s' removed from registry", worker_id)
+            return True
+        return False
+
+
     @property
     def total_count(self) -> int:
         """Return count of all registered workers."""

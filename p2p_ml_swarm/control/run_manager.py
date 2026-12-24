@@ -83,6 +83,16 @@ class RunManager:
         return self._current_run
 
     @property
+    def latest_loss(self) -> Optional[float]:
+        """Return the last recorded training loss, or None if no step has run."""
+        return self._latest_loss
+
+    @property
+    def steps_recorded(self) -> int:
+        """Return how many training steps have reported metrics for this run."""
+        return len(self._metrics_history)
+
+    @property
     def current_generation(self) -> str:
         """Return current monotonic generation ID."""
         return f"gen-{self._generation_counter}"
@@ -230,7 +240,10 @@ class RunManager:
             w_checks: Dict[str, Any] = {"status": "PASS", "details": []}
             disk_free = w.telemetry.disk_free_gb
             if disk_free < self._min_disk_free_gb:
-                msg = f"Worker '{w.identity.hostname}' disk space too low: {disk_free:.1f}GB < {self._min_disk_free_gb:.1f}GB required"
+                if disk_free <= 0:  # telemetry default: the worker never sent a value
+                    msg = f"Worker '{w.identity.hostname}' did not report free disk space"
+                else:
+                    msg = f"Worker '{w.identity.hostname}' disk space too low: {disk_free:.1f}GB < {self._min_disk_free_gb:.1f}GB required"
                 errors.append(msg)
                 w_checks["status"] = "FAIL"
                 w_checks["details"].append(msg)

@@ -445,7 +445,8 @@ class ClusterApp(tk.Tk):
             self._log(f"Training active with effective world_size={effective_ws} on {device.upper()}")
 
             train_ds, val_ds = build_synthetic_dataset(template.name.split("_")[0], num_samples=320)
-            train_loader, _ = create_distributed_loaders(train_ds, val_ds, batch_size=batch_size, world_size=effective_ws, rank=0)
+            # The backend splits every batch between nodes, so the loader must not split too
+            train_loader, _ = create_distributed_loaders(train_ds, val_ds, batch_size=batch_size * effective_ws, world_size=1, rank=0)
             total_steps = epochs * len(train_loader)
             global_step = 0
 

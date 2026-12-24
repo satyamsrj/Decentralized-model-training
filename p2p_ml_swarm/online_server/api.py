@@ -249,6 +249,11 @@ def _probe_peer_connectivity(peer_ip: str, timeout: float = 1.5) -> Dict[str, An
 def enroll_worker(req: WorkerEnrollRequest, db: Database = Depends(get_db)) -> Dict[str, Any]:
     """Register or re-enroll a worker node."""
     logger.info("Enrolling worker '%s' from %s (%s)", req.worker_id, req.hostname, req.ip_address)
+    # A real worker replaces the placeholder that link detection made for its address
+    for w in db.list_workers():
+        if w["ip_address"] == req.ip_address and w["worker_id"].startswith(("worker-usb-", "worker-peer-")):
+            db.remove_worker(w["worker_id"])
+            _registry.remove_worker(w["worker_id"])
     db.upsert_worker(
         worker_id=req.worker_id,
         hostname=req.hostname,
@@ -682,8 +687,11 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
         "is_training": True,
         "run_id": run.run_id,
         "generation_id": run.generation_id,
+        "model": req.model,
+        "learning_rate": 0.001,
+        "nodes": 1,
         "current_step": 0,
-        "total_steps": req.epochs * 8,
+        "total_steps": 0,
         "current_epoch": 0,
         "total_epochs": req.epochs,
         "loss": None,
@@ -723,10 +731,15 @@ def start_web_training(req: WebTrainingRequest) -> Dict[str, Any]:
             effective_ws = backend._effective_world_size
             _training_state["latest_log"] = f"Training active: {effective_ws} node(s) on {device.upper()}"
 
-            train_ds, val_ds = build_synthetic_dataset(template.name.split("_")[0], num_samples=req.batch_size * 8)
+            _training_state["nodes"] = effective_ws
+
+            train_ds, val_ds = build_synthetic_dataset(template.supported_datasets[0], num_samples=req.batch_size * 8)
+            # The backend splits every batch between nodes, so load all the data here
+            # (world_size=1) in batches big enough to give each node batch_size samples.
             train_loader, _ = create_distributed_loaders(
-                dataset=train_ds, val_dataset=val_ds, batch_size=req.batch_size, world_size=effective_ws, rank=0
+                dataset=train_ds, val_dataset=val_ds, batch_size=req.batch_size * effective_ws, world_size=1, rank=0
             )
+            _training_state["total_steps"] = req.epochs * len(train_loader)
 
             step = 0
             for epoch in range(req.epochs):

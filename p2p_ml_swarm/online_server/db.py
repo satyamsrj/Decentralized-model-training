@@ -127,6 +127,7 @@ class Database:
                 INSERT INTO workers (worker_id, hostname, ip_address, connection_mode, os_name, state, rank, telemetry_json, last_heartbeat, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(worker_id) DO UPDATE SET
+                    ip_address = excluded.ip_address,
                     state = excluded.state,
                     rank = COALESCE(excluded.rank, workers.rank),
                     telemetry_json = excluded.telemetry_json,

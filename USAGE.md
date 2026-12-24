@@ -454,6 +454,39 @@ launch_gui()
    - Zero Internet connection, cloud storage, or external VM is required.
    - Pre-installed model templates and synthetic offline datasets ensure immediate training readiness anywhere.
 
+### Train on Two Laptops over an Ethernet Cable
+
+Laptop A is the coordinator (dashboard); laptop B is the worker. The models train on
+synthetic data, so this checks distributed training and speed, not real accuracy.
+
+1. **Connect** the laptops with an Ethernet cable (a USB-to-Ethernet adapter is fine).
+   A normal USB cable between two laptops does not create a network.
+2. **Set fixed addresses** on the Ethernet adapters: A = `192.168.10.1`, B = `192.168.10.2`,
+   subnet mask `255.255.255.0`, gateway empty.
+3. **On A, allow the two ports**, for laptop B only (PowerShell as administrator):
+   ```powershell
+   New-NetFirewallRule -DisplayName "ML Cluster" -Direction Inbound -Protocol TCP -LocalPort 8000,19700 -RemoteAddress 192.168.10.2 -Action Allow
+   ```
+4. **On A, start the dashboard**, then open `http://192.168.10.1:8000`:
+   ```powershell
+   python -m uvicorn p2p_ml_swarm.online_server.api:app --host 192.168.10.1 --port 8000
+   ```
+5. **On B**, copy the same version of this project, then from its folder run:
+   ```powershell
+   pip install "torch>=2.6.0" numpy psutil pyyaml tqdm boto3 safetensors
+   python -m p2p_ml_swarm.cluster_worker --coordinator 192.168.10.1
+   ```
+6. **On A**, check that B is listed as a worker, then open **Train** and click **Start Training**.
+   The log says `Training active: 2 node(s)`, and B prints `Joined run ...`.
+
+**Over Wi-Fi:** join both laptops to the same trusted network, skip steps 1 and 2, and use
+their Wi-Fi addresses (shown by `ipconfig`) in the other steps. Some public networks block
+laptops from reaching each other. **Serial (COM) cables do not work:** training needs an IP network.
+
+Compare with a run while B is stopped (Ctrl+C). Small models may be slower on two laptops,
+because sending gradients can take longer than computing them. Use this only on a network
+you trust: enrolment does not check a pairing code.
+
 ### 7-Step GUI Workflow
 
 1. **Home Screen**: Displays local node status, OS, CPU cores, RAM, and detected CUDA GPU.

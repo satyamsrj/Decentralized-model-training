@@ -7,7 +7,7 @@ Implements all 7 screens defined in the product specification:
 4. Model & Data Configuration
 5. Preflight Validation Report
 6. Live Distributed Training Dashboard
-7. Results & Artifact Export
+7. Results
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ try:
         QApplication,
         QComboBox,
         QDialog,
-        QFileDialog,
         QFormLayout,
         QFrame,
         QGridLayout,
@@ -65,6 +64,20 @@ from p2p_ml_swarm.networking.interface_probe import (
     probe_network_interfaces,
 )
 from p2p_ml_swarm.training.model_registry import MODEL_REGISTRY, get_model_template
+
+
+def format_run_results(run_manager: RunManager) -> str:
+    """Describe the current run as HTML using only values it actually recorded."""
+    run = run_manager.current_run
+    if run is None or run_manager.steps_recorded == 0 or run_manager.latest_loss is None:
+        return "<b>No training results.</b>"
+    return (
+        f"<b>Run:</b> {run.run_id} ({run.model_template})<br>"
+        f"<b>Status:</b> {run_manager.current_state.value}<br>"
+        f"<b>Steps Recorded:</b> {run_manager.steps_recorded}<br>"
+        f"<b>Last Train Loss:</b> {run_manager.latest_loss:.4f}<br>"
+        "<b>Validation Accuracy:</b> not measured"
+    )
 
 
 if PYSIDE_AVAILABLE:
@@ -153,24 +166,18 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(40, 40, 40, 40)
             layout.setSpacing(20)
 
-            welcome_lbl = QLabel("Welcome to Local ML Cluster")
+            welcome_lbl = QLabel("Local ML Cluster")
             welcome_lbl.setStyleSheet("font-size: 22px; font-weight: bold;")
-            desc_lbl = QLabel(
-                "Train deep learning models collaboratively across multiple laptops.\n"
-                "Connect machines over USB network links (Offline) or private overlays (Online)."
-            )
-            desc_lbl.setStyleSheet("color: #6c7086; font-size: 13px;")
 
             layout.addWidget(welcome_lbl)
-            layout.addWidget(desc_lbl)
             layout.addSpacing(20)
 
-            btn_create = QPushButton("➕  Create New Training Run")
+            btn_create = QPushButton("➕  New Training Run")
             btn_create.setMinimumHeight(50)
             btn_create.setStyleSheet("background-color: #89b4fa; color: #11111b; font-size: 14px; font-weight: bold;")
             btn_create.clicked.connect(lambda: self._stack.setCurrentIndex(1))
 
-            btn_join = QPushButton("🔗  Join Existing Run (Worker Mode)")
+            btn_join = QPushButton("🔗  Join as Worker")
             btn_join.setMinimumHeight(45)
 
             btn_resume = QPushButton("📂  Resume from Checkpoint")
@@ -190,7 +197,7 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(40, 40, 40, 40)
             layout.setSpacing(20)
 
-            title = QLabel("Step 1: Select Connection Mode")
+            title = QLabel("Step 1: Connection")
             title.setStyleSheet("font-size: 18px; font-weight: bold;")
             layout.addWidget(title)
 
@@ -203,12 +210,7 @@ if PYSIDE_AVAILABLE:
             usb_layout = QVBoxLayout(self._tile_usb)
             usb_title = QLabel("🔌  Offline / USB Mode")
             usb_title.setStyleSheet("font-size: 16px; font-weight: bold;")
-            usb_desc = QLabel(
-                "Connect laptops directly via USB-to-Ethernet adapters.\n"
-                "• Zero Internet, VM, or cloud required\n"
-                "• Fully private & air-gapped\n"
-                "• High-speed local peer link"
-            )
+            usb_desc = QLabel("Direct USB-to-Ethernet link. No internet needed.")
             usb_desc.setStyleSheet("color: #a6adc8; margin-top: 10px;")
             btn_select_usb = QPushButton("Select Offline USB")
             btn_select_usb.clicked.connect(self._select_usb_mode)
@@ -224,12 +226,7 @@ if PYSIDE_AVAILABLE:
             vm_layout = QVBoxLayout(self._tile_vm)
             vm_title = QLabel("☁️  Online / VM Mode")
             vm_title.setStyleSheet("font-size: 16px; font-weight: bold;")
-            vm_desc = QLabel(
-                "Connect laptops across the internet via Cloud VM.\n"
-                "• Private overlay network (Tailscale / WireGuard)\n"
-                "• Centralized authentication & coordination\n"
-                "• Direct P2P tensor traffic"
-            )
+            vm_desc = QLabel("Over the internet, using Tailscale or WireGuard.")
             vm_desc.setStyleSheet("color: #a6adc8; margin-top: 10px;")
             btn_select_vm = QPushButton("Select Online VM")
             btn_select_vm.clicked.connect(self._select_vm_mode)
@@ -267,7 +264,7 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(30, 30, 30, 30)
             layout.setSpacing(15)
 
-            title = QLabel("Step 2: Connected Workers & Pairing")
+            title = QLabel("Step 2: Workers")
             title.setStyleSheet("font-size: 18px; font-weight: bold;")
             layout.addWidget(title)
 
@@ -275,7 +272,7 @@ if PYSIDE_AVAILABLE:
             pairing_bar = QHBoxLayout()
             self._pairing_token_lbl = QLabel("Pairing Code: ----")
             self._pairing_token_lbl.setStyleSheet("font-weight: bold; font-size: 14px;")
-            btn_gen_pair = QPushButton("Generate Pairing Code")
+            btn_gen_pair = QPushButton("New Pairing Code")
             btn_gen_pair.clicked.connect(self._on_generate_pairing_code)
             pairing_bar.addWidget(self._pairing_token_lbl)
             pairing_bar.addWidget(btn_gen_pair)
@@ -294,7 +291,7 @@ if PYSIDE_AVAILABLE:
             nav_layout = QHBoxLayout()
             btn_back = QPushButton("Back")
             btn_back.clicked.connect(lambda: self._stack.setCurrentIndex(1))
-            btn_next = QPushButton("Continue to Model Selection ➔")
+            btn_next = QPushButton("Continue ➔")
             btn_next.setStyleSheet("background-color: #89b4fa; color: #11111b; font-weight: bold;")
             btn_next.clicked.connect(lambda: self._stack.setCurrentIndex(3))
             nav_layout.addWidget(btn_back)
@@ -315,7 +312,7 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(30, 30, 30, 30)
             layout.setSpacing(15)
 
-            title = QLabel("Step 3: Model & Dataset Configuration")
+            title = QLabel("Step 3: Model & Dataset")
             title.setStyleSheet("font-size: 18px; font-weight: bold;")
             layout.addWidget(title)
 
@@ -341,7 +338,7 @@ if PYSIDE_AVAILABLE:
             self._spin_epochs = QSpinBox()
             self._spin_epochs.setRange(1, 100)
             self._spin_epochs.setValue(5)
-            form_layout.addRow("Total Epochs:", self._spin_epochs)
+            form_layout.addRow("Epochs:", self._spin_epochs)
 
             self._spin_batch_size = QSpinBox()
             self._spin_batch_size.setRange(16, 1024)
@@ -408,7 +405,7 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(30, 30, 30, 30)
             layout.setSpacing(15)
 
-            title = QLabel("Step 4: Preflight Validation Report")
+            title = QLabel("Step 4: Preflight Checks")
             title.setStyleSheet("font-size: 18px; font-weight: bold;")
             layout.addWidget(title)
 
@@ -420,7 +417,7 @@ if PYSIDE_AVAILABLE:
             nav_layout = QHBoxLayout()
             btn_back = QPushButton("Back")
             btn_back.clicked.connect(lambda: self._stack.setCurrentIndex(3))
-            self._btn_start_training = QPushButton("🚀  Start Distributed Training")
+            self._btn_start_training = QPushButton("🚀  Start Training")
             self._btn_start_training.setStyleSheet("background-color: #a6e3a1; color: #11111b; font-weight: bold;")
             self._btn_start_training.clicked.connect(self._start_training_run)
             nav_layout.addWidget(btn_back)
@@ -460,12 +457,13 @@ if PYSIDE_AVAILABLE:
             self._preflight_result_box.setHtml(html)
 
         def _start_training_run(self) -> None:
-            self._run_manager.transition_state(RunState.RUNNING, reason="User clicked Start Training")
-            self._status_badge.setText("TRAINING")
-            self._status_badge.setStyleSheet(
-                "background-color: #89b4fa; color: #11111b; font-weight: bold; border-radius: 4px; padding: 4px 10px;"
+            # This window has no training engine, so it must not claim that a run started.
+            QMessageBox.information(
+                self,
+                "Training Not Available Here",
+                "This window cannot launch training yet. Use the web dashboard instead:\n\n"
+                "uvicorn p2p_ml_swarm.online_server.api:app --port 8000",
             )
-            self._stack.setCurrentIndex(5)
 
         # ── Screen 6: Live Training Dashboard ─────────────────────────────────────
 
@@ -475,17 +473,17 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(30, 30, 30, 30)
             layout.setSpacing(15)
 
-            title = QLabel("Step 5: Live Distributed Training")
+            title = QLabel("Step 5: Training")
             title.setStyleSheet("font-size: 18px; font-weight: bold;")
             layout.addWidget(title)
 
             # Metrics gauges
             gauges_layout = QHBoxLayout()
-            self._lbl_loss = QLabel("Loss: 0.000")
+            self._lbl_loss = QLabel("Loss: —")
             self._lbl_loss.setStyleSheet("font-size: 16px; font-weight: bold; padding: 10px; background: #313244; border-radius: 6px;")
-            self._lbl_epoch = QLabel("Epoch: 1 / 5")
+            self._lbl_epoch = QLabel("Epoch: —")
             self._lbl_epoch.setStyleSheet("font-size: 16px; font-weight: bold; padding: 10px; background: #313244; border-radius: 6px;")
-            self._lbl_speed = QLabel("Throughput: 0 samples/s")
+            self._lbl_speed = QLabel("Throughput: —")
             self._lbl_speed.setStyleSheet("font-size: 16px; font-weight: bold; padding: 10px; background: #313244; border-radius: 6px;")
             gauges_layout.addWidget(self._lbl_loss)
             gauges_layout.addWidget(self._lbl_epoch)
@@ -494,11 +492,11 @@ if PYSIDE_AVAILABLE:
 
             # Progress bar
             self._progress = QProgressBar()
-            self._progress.setValue(25)
+            self._progress.setValue(0)
             layout.addWidget(self._progress)
 
             # Live logs box
-            logs_title = QLabel("Live Worker Output & Gossip Logs:")
+            logs_title = QLabel("Logs")
             self._training_log_box = QTextEdit()
             self._training_log_box.setReadOnly(True)
             layout.addWidget(logs_title)
@@ -506,12 +504,12 @@ if PYSIDE_AVAILABLE:
 
             # Control buttons
             ctrl_layout = QHBoxLayout()
-            btn_stop = QPushButton("🛑  Stop Training Run")
+            btn_stop = QPushButton("🛑  Stop Training")
             btn_stop.setStyleSheet("background-color: #f38ba8; color: #11111b; font-weight: bold;")
             btn_stop.clicked.connect(self._stop_training)
 
             btn_finish = QPushButton("View Results ➔")
-            btn_finish.clicked.connect(lambda: self._stack.setCurrentIndex(6))
+            btn_finish.clicked.connect(self._show_results)
             ctrl_layout.addWidget(btn_stop)
             ctrl_layout.addStretch()
             ctrl_layout.addWidget(btn_finish)
@@ -524,7 +522,7 @@ if PYSIDE_AVAILABLE:
             self._status_badge.setStyleSheet(
                 "background-color: #f38ba8; color: #11111b; font-weight: bold; border-radius: 4px; padding: 4px 10px;"
             )
-            self._stack.setCurrentIndex(6)
+            self._show_results()
 
         # ── Screen 7: Results and Export ──────────────────────────────────────────
 
@@ -534,39 +532,22 @@ if PYSIDE_AVAILABLE:
             layout.setContentsMargins(40, 40, 40, 40)
             layout.setSpacing(20)
 
-            title = QLabel("Step 6: Training Results & Checkpoint Export")
+            title = QLabel("Step 6: Training Results")
             title.setStyleSheet("font-size: 20px; font-weight: bold;")
             layout.addWidget(title)
 
-            results_info = QLabel(
-                "<b>Status:</b> Complete<br>"
-                "<b>Final Train Loss:</b> 0.0412<br>"
-                "<b>Validation Accuracy:</b> 98.7%<br>"
-                "<b>Checkpoint SHA-256:</b> <tt>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</tt><br>"
-                "<b>Output File:</b> <tt>checkpoints/latest_checkpoint.pt</tt>"
-            )
-            layout.addWidget(results_info)
+            self._results_info = QLabel(format_run_results(self._run_manager))
+            layout.addWidget(self._results_info)
 
-            btn_export = QPushButton("💾  Export Complete Run Bundle (.zip / folder)")
-            btn_export.setMinimumHeight(45)
-            btn_export.setStyleSheet("background-color: #89b4fa; color: #11111b; font-weight: bold;")
-            btn_export.clicked.connect(self._on_export_clicked)
-            layout.addWidget(btn_export)
-
-            btn_home = QPushButton("Return to Home")
+            btn_home = QPushButton("Home")
             btn_home.clicked.connect(lambda: self._stack.setCurrentIndex(0))
             layout.addWidget(btn_home)
             layout.addStretch()
             return widget
 
-        def _on_export_clicked(self) -> None:
-            folder = QFileDialog.getExistingDirectory(self, "Select Export Directory")
-            if folder:
-                QMessageBox.information(
-                    self,
-                    "Export Successful",
-                    f"Run bundle (weights, manifest, metrics) exported to:\n{folder}",
-                )
+        def _show_results(self) -> None:
+            self._results_info.setText(format_run_results(self._run_manager))
+            self._stack.setCurrentIndex(6)
 
         # ── Background Telemetry Update ───────────────────────────────────────────
 

@@ -96,6 +96,7 @@ class WorkerTelemetry:
     """Dynamic hardware and training telemetry reported by a worker."""
 
     cpu_percent: float = 0.0
+    cpu_count_logical: Optional[int] = None
     ram_used_gb: float = 0.0
     ram_total_gb: float = 0.0
     vram_used_gb: Optional[float] = None

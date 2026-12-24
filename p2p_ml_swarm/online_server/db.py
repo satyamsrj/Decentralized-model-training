@@ -114,11 +114,20 @@ class Database:
         now = datetime.now(timezone.utc).isoformat()
         telemetry_str = json.dumps(telemetry)
         with self._get_connection() as conn:
+            if rank is None:
+                existing = conn.execute("SELECT rank FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
+                if existing and existing[0] is not None:
+                    rank = existing[0]
+                else:
+                    count = conn.execute("SELECT COUNT(*) FROM workers WHERE worker_id != ?", (worker_id,)).fetchone()[0]
+                    rank = count
+
             conn.execute(
                 """
                 INSERT INTO workers (worker_id, hostname, ip_address, connection_mode, os_name, state, rank, telemetry_json, last_heartbeat, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(worker_id) DO UPDATE SET
+                    ip_address = excluded.ip_address,
                     state = excluded.state,
                     rank = COALESCE(excluded.rank, workers.rank),
                     telemetry_json = excluded.telemetry_json,
@@ -137,6 +146,11 @@ class Database:
                     now,
                 ),
             )
+
+    def remove_worker(self, worker_id: str) -> None:
+        """Remove a worker from the active cluster database."""
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM workers WHERE worker_id = ?", (worker_id,))
 
     def update_heartbeat(
         self, worker_id: str, telemetry: Dict[str, Any], state: Optional[str] = None

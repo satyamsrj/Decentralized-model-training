@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "torch>=2.0.0",
+    "torch>=2.6.0",
     "hivemind>=1.1.10",
     "bitsandbytes>=0.41.0",
     "safetensors>=0.4.0",
@@ -47,6 +47,7 @@ include = ["p2p_ml_swarm*"]
 [project.scripts]
 p2p-ml-bootnode = "p2p_ml_swarm.bootnode:main"
 p2p-ml-worker = "p2p_ml_swarm.worker:main"
+p2p-ml-cluster-worker = "p2p_ml_swarm.cluster_worker:main"
 
 [tool.ruff]
 line-length = 88
